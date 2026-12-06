@@ -633,6 +633,19 @@ body.panel-open {
   box-shadow: inset 0 0 0 2px var(--today-ring);
 }
 
+/* 日曜の日付は「祝日と同じ色」、土曜の日付は曜日見出しの「土」と同じ色にする。
+   色は各配色(モノ/カラー/BASIC)の変数なので、モノでは黒のまま変わらない。
+   注意: 下にある「選択中の削除」と「.national(祝日)」より"前"に書くこと。
+   (同じ強さのルールは後ろに書いたものが勝つので、土曜と祝日が重なったら祝日の色、
+    削除モードで選んだ日は白抜き、になる) */
+.day-cell.sun .day-number {
+  color: var(--national-color);
+}
+
+.day-cell.sat .day-number {
+  color: var(--schedule-color);
+}
+
 .day-cell.selected-for-delete {
   background: var(--text-main);
   color: var(--bg-page);

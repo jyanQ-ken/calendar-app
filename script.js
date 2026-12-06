@@ -887,8 +887,11 @@ function saveArchive(list) {
 function buildDayCell(key, day, dayData, todayKey) {
   // 国の祝日なら名前が入る(祝日でない日は "")
   const autoHolidayName = getAutoHolidayName(key);
+  // 曜日(0=日曜 … 6=土曜)。日付の数字を日曜=赤系・土曜=青系にするための印に使う
+  const weekday = new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8, 10))).getDay();
   const cell = document.createElement("div");
   cell.className = "day-cell"
+    + (weekday === 0 ? " sun" : weekday === 6 ? " sat" : "")
     + (dayData.holiday ? " holiday" : "")
     + (autoHolidayName ? " national" : "")
     + (key === todayKey ? " today" : "");
