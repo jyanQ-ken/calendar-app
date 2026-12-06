@@ -17,7 +17,7 @@
 <meta name="twitter:title" content="かんたんカレンダー">
 <meta name="twitter:description" content="余計な連携機能を削り、シンプルさだけを追求した無料のカレンダー">
 <meta name="twitter:image" content="https://jyanq-ken.github.io/calendar-app/og-image.png">
-<link rel="stylesheet" href="style.css?v=35">
+<link rel="stylesheet" href="style.css?v=36">
 </head>
 <body>
 
@@ -211,61 +211,39 @@
     <button id="moneyNextMonth" class="icon-btn" aria-label="次の月">›</button>
   </div>
 
-  <p class="export-hint">月ごとの簡単な家計簿です。項目(昼食代・服代など)と1か月の予算を決めておくと、使った金額と残りが一目で分かります。項目の行をタップすると、使った金額を1件ずつ記録できます。新しい月は、前の月の項目と予算が自動でコピーされます。</p>
+  <p class="export-hint money-hint">セルをタップして金額を入れます(足し算OK 例: 800+650)。「予算」のセルで予算を、項目名で名前の変更・削除ができます。</p>
 
-  <div class="money-table-wrap">
-    <table id="moneyTable" class="money-table"></table>
+  <div id="moneyGridWrap" class="money-grid-wrap">
+    <table id="moneyGrid" class="money-grid"></table>
   </div>
-  <p id="moneyEmptyHint" class="money-empty hidden">まだ項目がありません。下の欄に項目名(例: 昼食代)と、1か月の予算(例: 20000)を入れて、ADDを押してください。</p>
+  <p id="moneyEmptyHint" class="money-empty hidden">まだ項目がありません。下の「＋ 項目を追加」から、昼食代・服代などの項目を作ってください。</p>
 
-  <div class="task-input-row money-add-row">
-    <input type="text" autocomplete="off" id="moneyNameInput" placeholder="項目名(例: 昼食代)" maxlength="20">
-    <input type="text" autocomplete="off" id="moneyBudgetInput" class="money-budget-input" inputmode="numeric" placeholder="予算(円)">
-    <button id="addMoneyCategoryBtn">ADD</button>
-  </div>
-
-  <div class="export-buttons">
+  <div class="export-buttons money-toolbar">
+    <button id="addMoneyCategoryBtn">＋ 項目を追加</button>
     <button id="copyMoneyBtn">COPY</button>
   </div>
 </div>
 
-<div id="moneyDetailOverlay" class="overlay hidden"></div>
-<div id="moneyDetailPanel" class="panel hidden">
-  <div class="panel-header">
-    <h2 id="moneyDetailTitle"></h2>
-    <button id="closeMoneyDetail">×</button>
-  </div>
-  <p id="moneyDetailMonth" class="export-hint"></p>
-
-  <div class="money-detail-summary">
-    <div><span class="money-summary-label">予算</span><span id="moneyDetailBudget" class="money-summary-value"></span></div>
-    <div><span class="money-summary-label">使った</span><span id="moneyDetailSpent" class="money-summary-value"></span></div>
-    <div><span class="money-summary-label">残り</span><span id="moneyDetailLeft" class="money-summary-value"></span></div>
-  </div>
-
-  <div class="section">
-    <h3>使った金額を足す</h3>
-    <div class="task-input-row">
-      <input type="date" id="moneyEntryDateInput" aria-label="日付">
-      <input type="text" autocomplete="off" id="moneyEntryAmountInput" inputmode="numeric" placeholder="金額(円)" aria-label="金額">
-    </div>
-    <div class="task-input-row">
-      <input type="text" autocomplete="off" id="moneyEntryMemoInput" placeholder="メモ(任意・例: 弁当)" maxlength="40">
-      <button id="addMoneyEntryBtn">ADD</button>
+<div id="moneyDlgOverlay" class="overlay hidden"></div>
+<div id="moneyDlg" class="money-dlg hidden" role="dialog" aria-modal="true" aria-labelledby="moneyDlgTitle">
+  <h3 id="moneyDlgTitle" class="money-dlg-title"></h3>
+  <label id="moneyDlgLabel1" class="money-dlg-label" for="moneyDlgInput1"></label>
+  <div class="money-dlg-input-row">
+    <input type="text" autocomplete="off" id="moneyDlgInput1" class="money-dlg-input">
+    <div id="moneyDlgCalc" class="money-dlg-calc">
+      <button type="button" data-op="+" aria-label="足す">＋</button>
+      <button type="button" data-op="-" aria-label="引く">－</button>
     </div>
   </div>
-  <ul id="moneyEntryList" class="task-list money-entry-list"></ul>
-
-  <div class="section">
-    <h3>この項目の設定(この月だけ変わります)</h3>
-    <div class="task-input-row">
-      <input type="text" autocomplete="off" id="moneyDetailNameInput" maxlength="20" aria-label="項目名">
-    </div>
-    <div class="task-input-row">
-      <input type="text" autocomplete="off" id="moneyDetailBudgetInput" inputmode="numeric" placeholder="予算(円)" aria-label="予算(円)">
-    </div>
-    <button type="button" id="deleteMoneyCategoryBtn" class="money-delete-btn">この項目を削除</button>
+  <p id="moneyDlgPreview" class="money-dlg-preview"></p>
+  <label id="moneyDlgLabel2" class="money-dlg-label" for="moneyDlgInput2"></label>
+  <input type="text" autocomplete="off" id="moneyDlgInput2" class="money-dlg-input">
+  <p id="moneyDlgError" class="money-dlg-error" role="alert"></p>
+  <div class="money-dlg-buttons">
+    <button type="button" id="moneyDlgCancel" class="money-dlg-cancel">キャンセル</button>
+    <button type="button" id="moneyDlgOk" class="money-dlg-ok">OK</button>
   </div>
+  <button type="button" id="moneyDlgExtra" class="money-delete-btn"></button>
 </div>
 
 <div id="exportOverlay" class="overlay hidden"></div>
@@ -334,7 +312,7 @@
     <h3>使い方</h3>
     <p>日付をタップすると、その日の入力画面が開きます。また、上部の印ボタン(休・☆など)を選んでおくと、入力画面を開かずカレンダー表記のままタップで印がつけられます。</p>
     <p>画面の上の「月表示」「一覧表示」で、表示を切り替えられます。一覧表示では、その月の1日から月末までが縦に並び、予定(時間つき)・タスク・メモの1行目が一目で見られます。日付の行をタップすると、月表示と同じように入力画面が開きます。</p>
-    <p>「MONEY」では、昼食代・服代などの項目ごとに1か月の予算を決めて、使った金額と残りを月ごとの表で管理できます。項目の行をタップして、使った金額を1件ずつ記録します。新しい月は、前の月の項目と予算が自動でコピーされます。</p>
+    <p>「MONEY」は、エクセルのような月ごとの家計簿です。昼食代・服代などの項目を列として作り、1か月の予算を決めておきます。日付の行のセルをタップして、使った金額を入れる(「800+650」のような足し算もできます)と、表の上に「使った」と「残り」が出ます。予算を超えた「残り」は赤で表示されます。新しい月は、前の月の項目と予算が自動でコピーされます。</p>
     <p>「NOTEPAD」では、シートを増やして、用途ごとにメモを分けられます。「CHECK」を押すと、そのシートが、チェックを付けられる買い物リストなどの形になります。Enterで下に新しい行が増え、チェックした行は「済みを消す」でまとめて消せます。</p>
     <p>日本の祝日(振替休日・国民の休日を含む)は、あらかじめ自動で表示されます。祝日の日付をアプリの中で計算しているので、インターネットとは通信せず、「データがどこにも送信されない」という安心感はそのままです。</p>
     <p class="disclaimer">※祝日の自動表示は2000年〜2099年に対応しています。今後、国が祝日のルールを変えた場合は、アプリの更新が必要になることがあります。</p>
@@ -374,6 +352,6 @@
 </div>
 
 <script src="holidays.js?v=1"></script>
-<script src="script.js?v=42"></script>
+<script src="script.js?v=43"></script>
 </body>
 </html>

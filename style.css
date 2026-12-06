@@ -128,6 +128,7 @@ html.practical-mode .schedule-list-btn,
 html.practical-mode .mode-btn.active,
 html.practical-mode .icon-btn.active,
 html.practical-mode .view-btn.active,
+html.practical-mode .money-dlg-ok,
 html.practical-mode .day-cell.selected-for-delete,
 html.practical-mode .day-row.selected-for-delete,
 html.practical-mode .task-input-row button,
@@ -673,70 +674,165 @@ html[data-view="list"] .day-list {
 }
 
 /* ==========================================================================
-   MONEY(家計簿): 項目・予算・使った・残り の表 と、項目ごとの明細の画面
-   色は変数(--national-color など)を使うので、BASIC配色の赤(予算オーバー)・青がそのまま使われる。
+   MONEY(家計簿): 列=項目・行=日付の表(エクセルのような形)と、入力用の小さな画面
+   ・表の上の4行(項目名・予算・使った・残り)と、左端の日付の列は、スクロールしても固定される(position: sticky)。
+     固定する行の高さは36px。2行目以降のtopは「36px × 上の行の数」(36・72・108)なので、行の高さを変えるときは一緒に直すこと。
+   ・色は変数(--national-color など)を使うので、BASIC配色の赤(予算オーバー・日曜・祝日)・青(土曜)がそのまま使われる。
    ========================================================================== */
-.money-table-wrap {
-  margin-bottom: 10px;
+#moneyPanel:not(.hidden) {
+  display: flex;
+  flex-direction: column;
+}
+
+#moneyPanel > :not(.money-grid-wrap) {
+  flex: 0 0 auto;
+}
+
+#moneyPanel [hidden] {
+  display: none !important;
+}
+
+.money-hint {
+  margin: 2px 0 8px;
+  font-size: 0.75rem;
+}
+
+.money-grid-wrap {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 160px;
+  margin-bottom: 8px;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid var(--border-list);
   background: var(--bg-card);
 }
 
-.money-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9rem;
+.money-grid {
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
 }
 
-.money-table th,
-.money-table td {
-  padding: 10px 8px;
+.money-grid th,
+.money-grid td {
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 8px;
+  border-right: 1px solid var(--border-list);
   border-bottom: 1px solid var(--border-list);
-  text-align: left;
-}
-
-.money-table th {
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  color: var(--text-secondary);
-  background: var(--bg-toolbar);
-}
-
-.money-table .num {
+  background: var(--bg-card);
+  color: var(--text-main);
   text-align: right;
+  font-weight: normal;
   white-space: nowrap;
 }
 
-.money-name {
-  font-weight: bold;
-  overflow-wrap: anywhere;
+.money-grid thead th,
+.money-grid thead td {
+  position: sticky;
+  z-index: 3;
+  height: 36px;
 }
 
-.money-row {
+.money-grid thead tr:nth-child(1) > * { top: 0; }
+.money-grid thead tr:nth-child(2) > * { top: 36px; }
+.money-grid thead tr:nth-child(3) > * { top: 72px; }
+.money-grid thead tr:nth-child(4) > * {
+  top: 108px;
+  border-bottom: 2px solid var(--border-medium);
+}
+
+/* 左端の列(日付・「予算」などの見出し)。左にも固定する */
+.money-grid .mg-corner,
+.money-grid .mg-rowlabel,
+.money-grid .mg-date {
+  position: sticky;
+  left: 0;
+  min-width: 60px;
+  text-align: left;
+  background: var(--bg-toolbar);
+}
+
+.money-grid .mg-corner,
+.money-grid .mg-rowlabel {
+  z-index: 4;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.money-grid .mg-date {
+  z-index: 2;
+  font-weight: bold;
+}
+
+.mg-date .wd {
+  margin-left: 3px;
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+
+.money-grid .mg-cat {
+  min-width: 76px;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 800;
+  background: var(--bg-toolbar);
   cursor: pointer;
 }
 
-.money-row:hover {
+.money-grid .mg-sumhead {
+  min-width: 76px;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 800;
+  background: var(--bg-toolbar);
+}
+
+.money-grid .mg-budget,
+.money-grid .mg-calc,
+.money-grid .mg-cell {
+  min-width: 76px;
+}
+
+.money-grid .mg-budget,
+.money-grid .mg-cell {
+  cursor: pointer;
+}
+
+.money-grid .mg-cat:active,
+.money-grid .mg-budget:active,
+.money-grid .mg-cell:active {
   background: var(--bg-hover-accent);
 }
 
-.money-row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+.money-grid .mg-sum {
+  font-weight: bold;
+  background: var(--bg-toolbar);
 }
 
-.money-table .over {
+.money-grid .over {
   color: var(--national-color);
   font-weight: bold;
 }
 
-.money-total td {
-  font-weight: bold;
-  border-top: 2px solid var(--border-medium);
-  border-bottom: none;
-  background: var(--bg-toolbar);
+/* 日曜=祝日と同じ色、土曜=「土」と同じ色、祝日が最優先(月表示のカレンダーと同じ決まり。順番を入れ替えないこと) */
+.mg-day.sun .mg-date { color: var(--national-color); }
+.mg-day.sat .mg-date { color: var(--schedule-color); }
+.mg-day.national .mg-date { color: var(--national-color); }
+
+.mg-day.today > * {
+  background: var(--bg-hover-accent);
+}
+
+html.practical-mode .mg-day.today > * {
+  background: #d2e3fc !important;
 }
 
 .money-empty {
@@ -749,82 +845,6 @@ html[data-view="list"] .day-list {
   display: none;
 }
 
-.money-add-row input {
-  min-width: 0;
-}
-
-.money-add-row .money-budget-input {
-  flex: 0 0 7.5em;
-}
-
-.money-detail-summary {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  margin-bottom: 4px;
-  border: 1px solid var(--border-list);
-  background: var(--bg-card);
-}
-
-.money-detail-summary > div {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 10px 4px;
-  border-left: 1px solid var(--border-list);
-}
-
-.money-detail-summary > div:first-child {
-  border-left: none;
-}
-
-.money-summary-label {
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  color: var(--text-secondary);
-}
-
-.money-summary-value {
-  margin-top: 2px;
-  font-size: 1.05rem;
-  font-weight: bold;
-  font-variant-numeric: tabular-nums;
-}
-
-.money-summary-value.over {
-  color: var(--national-color);
-}
-
-.money-entry-list li {
-  gap: 10px;
-}
-
-.money-entry-date {
-  flex: 0 0 3.2em;
-  font-size: 0.85rem;
-  color: var(--text-secondary);
-}
-
-.money-entry-memo {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 0.85rem;
-  color: var(--text-info);
-  overflow-wrap: anywhere;
-}
-
-.money-entry-amount {
-  flex: 0 0 auto;
-  font-weight: bold;
-  font-variant-numeric: tabular-nums;
-}
-
-.money-entry-list li .delete-task {
-  flex: 0 0 auto;
-  margin-left: 0;
-  white-space: nowrap;
-}
-
 .money-delete-btn {
   width: 100%;
   min-height: 40px;
@@ -835,6 +855,130 @@ html[data-view="list"] .day-list {
   border-radius: 0;
   font-weight: bold;
   cursor: pointer;
+}
+
+/* 入力用の小さな画面。画面の上のほうに出す(iPhoneのキーボードに隠れないように) */
+.money-dlg {
+  position: fixed;
+  left: 50%;
+  top: 8vh;
+  transform: translateX(-50%);
+  width: min(92vw, 420px);
+  max-height: 84dvh;
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  border: 1px solid var(--border-medium);
+  box-shadow: 0 10px 40px var(--shadow-panel);
+}
+
+.money-dlg.hidden {
+  display: none;
+}
+
+.money-dlg [hidden] {
+  display: none !important;
+}
+
+.money-dlg-title {
+  margin: 0 0 12px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.money-dlg-label {
+  display: block;
+  margin: 8px 0 4px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.money-dlg-input-row {
+  display: flex;
+  gap: 6px;
+}
+
+.money-dlg-input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid var(--border-input);
+  border-radius: 0;
+  background: var(--bg-input);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 16px;
+}
+
+.money-dlg-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.money-dlg-calc {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.money-dlg-calc button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--border-input);
+  border-radius: 0;
+  background: var(--bg-btn);
+  color: var(--text-main);
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.money-dlg-preview {
+  min-height: 1.4em;
+  margin: 4px 0 0;
+  font-weight: bold;
+  color: var(--schedule-color);
+}
+
+.money-dlg-error {
+  min-height: 1.2em;
+  margin: 6px 0;
+  font-size: 0.85rem;
+  font-weight: bold;
+  color: var(--national-color);
+}
+
+.money-dlg-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.money-dlg-buttons button {
+  flex: 1;
+  min-height: 44px;
+  border: 1px solid var(--text-main);
+  border-radius: 0;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.money-dlg-ok {
+  background: var(--text-main);
+  color: var(--bg-page);
+}
+
+.money-dlg-cancel {
+  background: var(--bg-card);
+  color: var(--text-main);
+}
+
+.money-dlg .money-delete-btn {
+  margin-top: 10px;
 }
 
 .overlay {
