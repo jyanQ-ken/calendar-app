@@ -135,7 +135,6 @@ html.practical-mode #saveDiary,
 html.practical-mode .export-buttons button,
 html.practical-mode .bulk-delete-row button,
 html.practical-mode .delete-action-bar button:not(#cancelDeleteSelectionBtn),
-html.practical-mode .copy-list-btn,
 html.practical-mode .schedule-quick-edit-btn.active {
   background: #1a73e8 !important;
   border-color: #1a73e8 !important;
@@ -973,10 +972,7 @@ html[data-view="list"] .day-list {
   flex: 1;
   padding: 6px 2px;
   min-height: 34px;
-  /* 6つのボタン(HABIT・LIST・MONEY・NOTEPAD・EXPORT・?)が1列に収まるには、画面の幅が約300px必要。
-     画面が狭いときは、文字を少しだけ小さくして、はみ出さない余裕(約7px)を保つ。
-     368px以上の画面では、これまでどおり 0.72rem のまま。(幅320pxで約9px、幅360pxで約11.1px) */
-  font-size: min(0.72rem, calc((100vw - 146px) * 0.052));
+  font-size: 0.72rem;
   letter-spacing: 0.02em;
   white-space: nowrap;
   border: 1px solid var(--border-input);
@@ -1700,15 +1696,7 @@ input[type="date"]:focus {
   100% { transform: scale(1); }
 }
 
-/* 複数ジャンルのリスト */
-.list-tabs {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  margin-bottom: 10px;
-  -webkit-overflow-scrolling: touch;
-}
-
+/* タブの形のボタン(NOTEPADのシートのタブ・「＋」・チェック型の「行を追加」・一覧表示の前後の月ボタンで共通) */
 .list-tab {
   flex: 0 0 auto;
   padding: 8px 14px;
@@ -1729,14 +1717,14 @@ input[type="date"]:focus {
 }
 
 /* NOTEPADのシート: Excelのシートのように、画面の一番下にタブを並べる。
-   タブの見た目は、LISTのタブ(.list-tab)をそのまま使うので、どの配色でも同じ見え方になる。
+   タブの見た目は、共通のタブ(.list-tab)をそのまま使うので、どの配色でも同じ見え方になる。
    メモ欄を縦に広げ、タブの帯が画面の下に来るようにするため、パネルを縦並び(flex)にしている。 */
 #monthMemoPanel:not(.hidden) {
   display: flex;
   flex-direction: column;
 }
 
-#monthMemoPanel > :not(#monthMemoText) {
+#monthMemoPanel > :not(#monthMemoText):not(.memo-rows) {
   flex: 0 0 auto;
 }
 
@@ -1783,35 +1771,90 @@ input[type="date"]:focus {
   text-overflow: ellipsis;
 }
 
-.list-manage-row {
+/* NOTEPADのチェック型のシート: 1行ごとに「チェックボックス + 文字」を並べる(新しいアプリのノートと同じ作り)。
+   メモ型の入力欄(#monthMemoText)と、この行の入れ物(.memo-rows)は、どちらか一方だけをhidden属性で見せる。
+   行の入れ物は、タブの帯が画面の下に残るよう、パネルの余った高さの中でスクロールさせる。 */
+#monthMemoPanel [hidden] {
+  display: none !important;
+}
+
+.memo-rows {
+  flex: 1 1 0;
+  min-height: 180px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border-input);
+  background: var(--bg-input);
+}
+
+.memo-row {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin: 4px 0;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 10px 2px 6px;
+  border-bottom: 1px solid var(--border-list);
 }
 
-.copy-list-btn {
-  padding: 6px 10px;
-  border: 1px solid var(--text-main);
-  background: none;
-  color: var(--text-main);
-  font-size: 0.8rem;
+.memo-row-check {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-height: 44px;
   cursor: pointer;
 }
 
-.copy-list-btn.hidden {
-  display: none;
+.memo-row-check input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--accent);
 }
 
-.delete-list-btn {
-  padding: 6px 10px;
+.memo-row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 11px 4px;
   border: none;
-  background: none;
-  color: var(--delete-color);
-  font-size: 0.8rem;
-  cursor: pointer;
+  background: transparent;
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  resize: none;
+  overflow: hidden;
 }
 
-.delete-list-btn.hidden {
-  display: none;
+.memo-row-text:focus {
+  outline: none;
+}
+
+.memo-row.done .memo-row-text {
+  text-decoration: line-through;
+  color: var(--text-faint);
+}
+
+.memo-row-footer {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+}
+
+.memo-row-footer .list-tab {
+  flex: 1 1 0;
+  text-align: center;
+}
+
+/* 「CHECK」ボタンは、このシートがチェック型のとき(aria-pressed="true")、色を反転して「オン」だと分かるようにする */
+.export-buttons button[aria-pressed="true"] {
+  background: var(--bg-card);
+  color: var(--text-main);
+  border-color: var(--text-main);
+}
+
+html.practical-mode .export-buttons button[aria-pressed="true"] {
+  background: #ffffff !important;
+  color: #1a73e8 !important;
+  border-color: #1a73e8 !important;
 }

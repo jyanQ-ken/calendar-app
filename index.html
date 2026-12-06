@@ -17,7 +17,7 @@
 <meta name="twitter:title" content="かんたんカレンダー">
 <meta name="twitter:description" content="余計な連携機能を削り、シンプルさだけを追求した無料のカレンダー">
 <meta name="twitter:image" content="https://jyanq-ken.github.io/calendar-app/og-image.png">
-<link rel="stylesheet" href="style.css?v=34">
+<link rel="stylesheet" href="style.css?v=35">
 </head>
 <body>
 
@@ -52,7 +52,6 @@
 
   <div class="link-buttons compact">
     <button id="openHabit">HABIT</button>
-    <button id="openList">LIST</button>
     <button id="openMoney">MONEY</button>
     <button id="openMonthMemo">NOTEPAD</button>
     <button id="openExport">EXPORT</button>
@@ -156,11 +155,13 @@
     <h2>NOTEPAD</h2>
     <button id="closeMonthMemoPanel">×</button>
   </div>
-  <p class="export-hint">日付や月にしばられず、思いついたことを自由に書けるメモ帳です。長期的にやりたいことのメモ書きなどにもどうぞ。画面の下の「＋」でシートを増やして、用途ごとに分けられます。</p>
+  <p class="export-hint">日付や月にしばられず、思いついたことを自由に書けるメモ帳です。長期的にやりたいことのメモ書きなどにもどうぞ。画面の下の「＋」でシートを増やして、用途ごとに分けられます。「CHECK」を押すと、そのシートを、チェックを付けられるリスト(買い物リストなど)にできます。</p>
   <textarea id="monthMemoText" rows="10" placeholder="とりあえずメモ、思いついたことを自由に書けます"></textarea>
+  <div id="memoSheetRows" class="memo-rows" hidden></div>
   <div class="export-buttons">
     <button id="copyMonthMemoBtn">COPY</button>
     <button id="renameMemoSheetBtn">RENAME</button>
+    <button id="checkMemoSheetBtn" aria-pressed="false">CHECK</button>
     <button id="deleteMemoSheetBtn">DELETE</button>
   </div>
   <div class="memo-sheet-bar">
@@ -267,36 +268,6 @@
   </div>
 </div>
 
-<div id="listOverlay" class="overlay hidden"></div>
-<div id="listPanel" class="panel hidden">
-  <div class="panel-header">
-    <h2>LIST</h2>
-    <button id="closeListPanel">×</button>
-  </div>
-  <p class="export-hint">買い物・持ち物など、ジャンルごとに自由な項目のリストを作れます。チェックした項目は打ち消し線になって残ります。日付に縛られる「TASK」とは別に、長期的にやりたいことのリストの保管場所としても使えます。</p>
-
-  <div id="listTabs" class="list-tabs"></div>
-
-  <div class="task-input-row">
-    <input type="text" autocomplete="off" id="listItemInput" placeholder="項目を追加(例: 牛乳)">
-    <button id="addListItemBtn">ADD</button>
-  </div>
-  <ul id="listItemsEl" class="task-list"></ul>
-
-  <div class="list-manage-row">
-    <button id="copyListBtn" class="copy-list-btn hidden" type="button">COPY</button>
-    <button id="deleteListBtn" class="delete-list-btn hidden" type="button">このリストを削除</button>
-  </div>
-
-  <div class="section">
-    <h3>新しいリストを作る</h3>
-    <div class="task-input-row">
-      <input type="text" autocomplete="off" id="newListNameInput" placeholder="リスト名を入力(例: 買い物)">
-      <button id="addListBtn">ADD LIST</button>
-    </div>
-  </div>
-</div>
-
 <div id="exportOverlay" class="overlay hidden"></div>
 <div id="exportPanel" class="panel hidden">
   <div class="panel-header">
@@ -344,7 +315,7 @@
 
   <details class="category-editor-wrap">
     <summary>すべてのデータを削除して初期状態に戻す</summary>
-    <p class="export-hint">休み・マーク・予定・タスク・メモ・メモ帳・リスト・家計簿など、このアプリに保存されているデータを全部消して、初めて使ったときの状態に戻します。元に戻せません。</p>
+    <p class="export-hint">休み・マーク・予定・タスク・メモ・メモ帳・家計簿など、このアプリに保存されているデータを全部消して、初めて使ったときの状態に戻します。元に戻せません。</p>
     <button id="resetAllBtn" class="reset-all-btn" type="button">RESET ALL DATA</button>
   </details>
 </div>
@@ -364,6 +335,7 @@
     <p>日付をタップすると、その日の入力画面が開きます。また、上部の印ボタン(休・☆など)を選んでおくと、入力画面を開かずカレンダー表記のままタップで印がつけられます。</p>
     <p>画面の上の「月表示」「一覧表示」で、表示を切り替えられます。一覧表示では、その月の1日から月末までが縦に並び、予定(時間つき)・タスク・メモの1行目が一目で見られます。日付の行をタップすると、月表示と同じように入力画面が開きます。</p>
     <p>「MONEY」では、昼食代・服代などの項目ごとに1か月の予算を決めて、使った金額と残りを月ごとの表で管理できます。項目の行をタップして、使った金額を1件ずつ記録します。新しい月は、前の月の項目と予算が自動でコピーされます。</p>
+    <p>「NOTEPAD」では、シートを増やして、用途ごとにメモを分けられます。「CHECK」を押すと、そのシートが、チェックを付けられる買い物リストなどの形になります。Enterで下に新しい行が増え、チェックした行は「済みを消す」でまとめて消せます。</p>
     <p>日本の祝日(振替休日・国民の休日を含む)は、あらかじめ自動で表示されます。祝日の日付をアプリの中で計算しているので、インターネットとは通信せず、「データがどこにも送信されない」という安心感はそのままです。</p>
     <p class="disclaimer">※祝日の自動表示は2000年〜2099年に対応しています。今後、国が祝日のルールを変えた場合は、アプリの更新が必要になることがあります。</p>
 
@@ -402,6 +374,6 @@
 </div>
 
 <script src="holidays.js?v=1"></script>
-<script src="script.js?v=41"></script>
+<script src="script.js?v=42"></script>
 </body>
 </html>

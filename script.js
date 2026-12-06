@@ -70,13 +70,25 @@ const renameMemoSheetBtn = document.getElementById("renameMemoSheetBtn");
 const deleteMemoSheetBtn = document.getElementById("deleteMemoSheetBtn");
 const addMemoSheetBtn = document.getElementById("addMemoSheetBtn");
 const memoSheetTabs = document.getElementById("memoSheetTabs");
+const memoSheetRows = document.getElementById("memoSheetRows");
+const checkMemoSheetBtn = document.getElementById("checkMemoSheetBtn");
+
+function makeId() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 // NOTEPADは、Excelのシートのように複数枚に分けて使える。
 // 旧: FREE_MEMO_KEY ……メモ帳が1枚だけだった頃の保存場所(文字がそのまま入っている)
-// 新: MEMO_SHEETS_KEY …… { sheets: [{ id, name, text }, ...], activeId } の形で保存する
+// 新: MEMO_SHEETS_KEY …… { sheets: [{ id, name, text, checklist }, ...], activeId } の形で保存する
+//     checklist が true のシートは「チェック型」: 中身は文章のまま、1行ずつチェックボックス付きで見せる。
+//     チェックした行は、行の頭に「✓ 」を付けて保存する(DONE_MARK)。
 // 旧データは、はじめてNOTEPADを開いたときに「シート1」へ自動で引き継ぐ。
+// LIST_KEY ………………… 廃止した「LIST」機能の保存場所。あるリストは、NOTEPADを開いたときに
+//                        チェック型のシートへ引き継ぐ(migrateOldLists)。「全データ削除」の対象でもある。
 const FREE_MEMO_KEY = "freeMemoData";
 const MEMO_SHEETS_KEY = "freeMemoSheets";
+const LIST_KEY = "checklistListsData";
+const DONE_MARK = "✓ ";
 const MAX_MEMO_SHEETS = 20;        // シートは20枚まで
 const MAX_MEMO_SHEET_NAME = 20;    // シート名は20文字まで
 
@@ -92,29 +104,71 @@ function normalizeMemoSheetName(name) {
 
 function loadMemoSheets() {
   const parsed = safeParse(localStorage.getItem(MEMO_SHEETS_KEY), null);
+  let data;
   if (parsed && Array.isArray(parsed.sheets) && parsed.sheets.length > 0) {
     // 保存データが多少おかしくても動くように、1枚ずつ整えて読み込む
     const sheets = parsed.sheets.slice(0, MAX_MEMO_SHEETS).map((s, i) => ({
       id: (s && typeof s.id === "string" && s.id) ? s.id : makeId(),
       name: (s && typeof s.name === "string" && s.name.trim()) ? normalizeMemoSheetName(s.name) : "シート" + (i + 1),
       text: (s && typeof s.text === "string") ? s.text : "",
+      checklist: !!(s && s.checklist === true),
     }));
     const activeId = sheets.some(s => s.id === parsed.activeId) ? parsed.activeId : sheets[0].id;
-    return { sheets, activeId };
+    data = { sheets, activeId };
+  } else {
+    // はじめて開いたとき: 以前のメモ帳(1枚だけの頃)の内容があれば「シート1」に引き継ぐ
+    const oldText = localStorage.getItem(FREE_MEMO_KEY) || "";
+    const id = makeId();
+    data = { sheets: [{ id, name: "シート1", text: oldText, checklist: false }], activeId: id };
+    try {
+      localStorage.setItem(MEMO_SHEETS_KEY, JSON.stringify(data));
+      // 新しい場所に保存できてから、古い場所を消す(保存に失敗したら古い方は消さない)
+      localStorage.removeItem(FREE_MEMO_KEY);
+    } catch (e) {
+      console.error("メモ帳の引き継ぎ保存に失敗しました", e);
+    }
   }
+  migrateOldLists(data);
+  return data;
+}
 
-  // はじめて開いたとき: 以前のメモ帳(1枚だけの頃)の内容があれば「シート1」に引き継ぐ
-  const oldText = localStorage.getItem(FREE_MEMO_KEY) || "";
-  const id = makeId();
-  const created = { sheets: [{ id, name: "シート1", text: oldText }], activeId: id };
+// 廃止した「LIST」(ジャンルごとのチェックリスト)のデータを、NOTEPADの「チェック型のシート」へ引き継ぐ。
+// リスト名がシート名になり、チェック済みの項目は行の頭に「✓ 」が付く。
+// 新しい場所に保存できてから、古い場所を消す。シートが20枚に達して入りきらないリストは、古い場所に残す
+// (シートを減らしてNOTEPADを開き直すと、続きが引き継がれる)。
+function migrateOldLists(data) {
+  const lists = safeParse(localStorage.getItem(LIST_KEY), []);
+  if (!Array.isArray(lists) || lists.length === 0) return;
+
+  const sheetsBefore = data.sheets.length;
+  const rest = [];
+  lists.forEach(l => {
+    if (!l || typeof l !== "object") return; // 読めないものは引き継げないので捨てる
+    if (data.sheets.length >= MAX_MEMO_SHEETS) {
+      rest.push(l);
+      return;
+    }
+    const items = Array.isArray(l.items) ? l.items : [];
+    const text = items
+      .filter(it => it && typeof it.text === "string")
+      .map(it => (it.done ? DONE_MARK : "") + it.text.replace(/\r?\n/g, " "))
+      .join("\n");
+    const name = (typeof l.name === "string" && l.name.trim()) ? normalizeMemoSheetName(l.name) : "リスト";
+    data.sheets.push({ id: makeId(), name, text, checklist: true });
+  });
+
   try {
-    localStorage.setItem(MEMO_SHEETS_KEY, JSON.stringify(created));
-    // 新しい場所に保存できてから、古い場所を消す(保存に失敗したら古い方は消さない)
-    localStorage.removeItem(FREE_MEMO_KEY);
+    localStorage.setItem(MEMO_SHEETS_KEY, JSON.stringify(data));
+    if (rest.length === 0) localStorage.removeItem(LIST_KEY);
+    else localStorage.setItem(LIST_KEY, JSON.stringify(rest));
   } catch (e) {
-    console.error("メモ帳の引き継ぎ保存に失敗しました", e);
+    console.error("LISTの引き継ぎ保存に失敗しました", e);
+    data.sheets.length = sheetsBefore; // 保存できなかったので、画面の上でも引き継ぎをなかったことにする(古い方は残してある)
+    return;
   }
-  return created;
+  if (rest.length > 0) {
+    alert(`シートが${MAX_MEMO_SHEETS}枚までのため、以前のリストのうち${rest.length}個はまだ引き継げていません。\n不要なシートを減らしてから、NOTEPADをもう一度開くと、続きが引き継がれます。`);
+  }
 }
 
 function activeMemoSheet() {
@@ -131,7 +185,7 @@ function renderMemoSheets() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "list-tab memo-sheet-tab" + (sheet.id === activeId ? " active" : "");
-    btn.textContent = sheet.name;
+    btn.textContent = (sheet.checklist ? DONE_MARK : "") + sheet.name; // チェック型のシートは、タブの頭に「✓」
     btn.addEventListener("click", () => {
       if (sheet.id === memoSheets.activeId) return;
       memoSheets.activeId = sheet.id;
@@ -154,7 +208,14 @@ function renderMemoSheets() {
     }
   }
 
-  monthMemoText.value = activeMemoSheet().text;
+  // メモ型は1つの入力欄、チェック型は1行ずつの行を見せる(中身はどちらも同じ文章)
+  const sheet = activeMemoSheet();
+  const isChecklist = sheet.checklist === true;
+  monthMemoText.hidden = isChecklist;
+  memoSheetRows.hidden = !isChecklist;
+  checkMemoSheetBtn.setAttribute("aria-pressed", isChecklist ? "true" : "false");
+  if (isChecklist) renderMemoRows();
+  else monthMemoText.value = sheet.text;
   addMemoSheetBtn.disabled = memoSheets.sheets.length >= MAX_MEMO_SHEETS;
 }
 
@@ -164,12 +225,161 @@ monthMemoText.addEventListener("input", () => {
   saveMemoSheets();
 });
 
+// ---- チェック型のシート: 1行ずつ「チェックボックス + 文字」を見せる ----
+// 文章を行に分ける。頭に「✓」がある行は、チェック済み
+function parseMemoLines(text) {
+  return text.split("\n").map(line => {
+    const m = /^✓\s?/.exec(line);
+    return m ? { done: true, text: line.slice(m[0].length) } : { done: false, text: line };
+  });
+}
+
+function createMemoRow(line) {
+  const row = document.createElement("div");
+  row.className = "memo-row" + (line.done ? " done" : "");
+  const label = document.createElement("label");
+  label.className = "memo-row-check";
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = line.done;
+  box.setAttribute("aria-label", "済み");
+  label.appendChild(box);
+  const input = document.createElement("textarea");
+  input.className = "memo-row-text";
+  input.rows = 1;
+  input.value = line.text;
+  input.setAttribute("aria-label", "やること");
+  row.appendChild(label);
+  row.appendChild(input);
+  return row;
+}
+
+// 行の高さを、中の文字の量に合わせる(画面に出ていないときは、高さを測れないので何もしない)
+function growMemoRow(box) {
+  box.style.height = "auto";
+  if (box.scrollHeight > 0) box.style.height = box.scrollHeight + "px";
+}
+function growAllMemoRows() {
+  memoSheetRows.querySelectorAll(".memo-row-text").forEach(growMemoRow);
+}
+
+function renderMemoRows() {
+  memoSheetRows.innerHTML = "";
+  parseMemoLines(activeMemoSheet().text).forEach(line => memoSheetRows.appendChild(createMemoRow(line)));
+  // 空のシートの最初の行には、薄い説明を出す
+  const first = memoSheetRows.querySelector(".memo-row-text");
+  if (first && memoSheetRows.querySelectorAll(".memo-row").length === 1 && first.value === "") {
+    first.placeholder = "やることを書く";
+  }
+  // 一番下: 「＋ 行を追加」と「済みを消す」
+  const footer = document.createElement("div");
+  footer.className = "memo-row-footer";
+  [["memo-row-add", "＋ 行を追加"], ["memo-row-clear", "済みを消す"]].forEach(([cls, label]) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "list-tab " + cls;
+    btn.textContent = label;
+    footer.appendChild(btn);
+  });
+  memoSheetRows.appendChild(footer);
+  growAllMemoRows();
+}
+
+// 画面の行 → 文章(チェックした行の頭に「✓ 」を付ける)
+function memoRowsToText() {
+  return Array.from(memoSheetRows.querySelectorAll(".memo-row"), row => {
+    const done = row.querySelector('input[type="checkbox"]').checked;
+    const text = row.querySelector(".memo-row-text").value.replace(/\r?\n/g, " ");
+    return (done ? DONE_MARK : "") + text;
+  }).join("\n");
+}
+
+function saveMemoRows() {
+  activeMemoSheet().text = memoRowsToText();
+  saveMemoSheets();
+}
+
+// 行を足す(rowの下。nullなら一番下)。足した行に、すぐ書けるようにする
+function addMemoRowAfter(row) {
+  const newRow = createMemoRow({ done: false, text: "" });
+  if (row) row.after(newRow);
+  else memoSheetRows.insertBefore(newRow, memoSheetRows.querySelector(".memo-row-footer"));
+  const input = newRow.querySelector(".memo-row-text");
+  growMemoRow(input);
+  input.focus();
+  saveMemoRows();
+}
+
+// チェックした行を、まとめて消す
+function clearDoneMemoRows() {
+  const sheet = activeMemoSheet();
+  const lines = parseMemoLines(sheet.text);
+  const doneCount = lines.filter(l => l.done).length;
+  if (doneCount === 0) {
+    alert("チェックした行は、ありません");
+    return;
+  }
+  if (!confirm(`チェックした${doneCount}行を消します。元に戻せませんが、よろしいですか?`)) return;
+  sheet.text = lines.filter(l => !l.done).map(l => l.text).join("\n");
+  saveMemoSheets();
+  renderMemoRows();
+}
+
+memoSheetRows.addEventListener("input", (e) => {
+  if (e.target.classList.contains("memo-row-text")) {
+    growMemoRow(e.target);
+    saveMemoRows();
+  }
+});
+
+memoSheetRows.addEventListener("change", (e) => {
+  if (e.target.type === "checkbox") {
+    e.target.closest(".memo-row").classList.toggle("done", e.target.checked);
+    saveMemoRows();
+  }
+});
+
+memoSheetRows.addEventListener("keydown", (e) => {
+  const input = e.target.closest(".memo-row-text");
+  if (!input || e.isComposing || e.keyCode === 229) return; // 日本語の変換中のEnterでは、何もしない
+  const row = input.closest(".memo-row");
+  if (e.key === "Enter") {
+    e.preventDefault();
+    addMemoRowAfter(row); // Enterで、下に新しい行
+  } else if (e.key === "Backspace" && input.value === "") {
+    const prev = row.previousElementSibling;
+    if (prev && prev.classList.contains("memo-row")) {
+      e.preventDefault(); // 空の行でBackspace → その行を消して、前の行へ
+      row.remove();
+      const prevInput = prev.querySelector(".memo-row-text");
+      prevInput.focus();
+      prevInput.setSelectionRange(prevInput.value.length, prevInput.value.length);
+      saveMemoRows();
+    }
+  }
+});
+
+memoSheetRows.addEventListener("click", (e) => {
+  if (e.target.closest(".memo-row-add")) addMemoRowAfter(null);
+  else if (e.target.closest(".memo-row-clear")) clearDoneMemoRows();
+});
+
+// 「CHECK」: このシートを、メモ型とチェック型で切り替える(中身は文章のまま。見せ方だけが変わる)
+checkMemoSheetBtn.addEventListener("click", () => {
+  if (!memoSheets) return;
+  const sheet = activeMemoSheet();
+  sheet.checklist = !sheet.checklist;
+  saveMemoSheets();
+  renderMemoSheets();
+});
+
 openMonthMemoBtn.addEventListener("click", () => {
   memoSheets = loadMemoSheets();
   renderMemoSheets();
   monthMemoOverlay.classList.remove("hidden");
   monthMemoPanel.classList.remove("hidden");
   lockBackgroundScroll();
+  growAllMemoRows(); // 画面に出てから、行の高さを合わせる
 });
 
 function closeMonthMemoPanel() {
@@ -181,15 +391,24 @@ function closeMonthMemoPanel() {
 closeMonthMemoPanelBtn.addEventListener("click", closeMonthMemoPanel);
 monthMemoOverlay.addEventListener("click", closeMonthMemoPanel);
 
+// COPY: 開いているシートの文章をそのままコピーする(チェック型のシートは、チェックした行の頭に「✓ 」が付く)
 copyMonthMemoBtn.addEventListener("click", async () => {
-  monthMemoText.select();
+  if (!memoSheets) return;
+  const text = activeMemoSheet().text;
   try {
-    await navigator.clipboard.writeText(monthMemoText.value);
+    await navigator.clipboard.writeText(text);
   } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
     document.execCommand("copy");
+    document.body.removeChild(ta);
   }
   copyMonthMemoBtn.textContent = "コピーしました";
-  setTimeout(() => { copyMonthMemoBtn.textContent = "コピーする"; }, 1200);
+  setTimeout(() => { copyMonthMemoBtn.textContent = "COPY"; }, 1200);
 });
 
 // 「＋」: 押すだけで「シート2」のような名前の新しいシートができる(名前はあとからRENAMEで変えられる)
@@ -201,7 +420,7 @@ addMemoSheetBtn.addEventListener("click", () => {
   }
   let n = memoSheets.sheets.length + 1;
   while (memoSheets.sheets.some(s => s.name === "シート" + n)) n++;
-  const sheet = { id: makeId(), name: "シート" + n, text: "" };
+  const sheet = { id: makeId(), name: "シート" + n, text: "", checklist: false };
   memoSheets.sheets.push(sheet);
   memoSheets.activeId = sheet.id;
   saveMemoSheets();
@@ -871,195 +1090,6 @@ habitNameInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") addHabitBtn.click();
 });
 
-// 複数ジャンルのリスト(買い物リストなど)
-const LIST_KEY = "checklistListsData";
-
-const openListBtn = document.getElementById("openList");
-const listOverlay = document.getElementById("listOverlay");
-const listPanel = document.getElementById("listPanel");
-const closeListPanelBtn = document.getElementById("closeListPanel");
-const listTabs = document.getElementById("listTabs");
-const listItemInput = document.getElementById("listItemInput");
-const addListItemBtn = document.getElementById("addListItemBtn");
-const listItemsEl = document.getElementById("listItemsEl");
-const copyListBtn = document.getElementById("copyListBtn");
-const deleteListBtn = document.getElementById("deleteListBtn");
-const newListNameInput = document.getElementById("newListNameInput");
-const addListBtn = document.getElementById("addListBtn");
-
-let activeListId = null;
-
-function makeId() {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function loadLists() {
-  const raw = localStorage.getItem(LIST_KEY);
-  return safeParse(raw, []);
-}
-function saveLists(lists) {
-  localStorage.setItem(LIST_KEY, JSON.stringify(lists));
-}
-
-function renderListPanel() {
-  const lists = loadLists();
-  if (!lists.find(l => l.id === activeListId)) {
-    activeListId = lists.length > 0 ? lists[0].id : null;
-  }
-
-  listTabs.innerHTML = "";
-  lists.forEach(list => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "list-tab" + (list.id === activeListId ? " active" : "");
-    btn.textContent = list.name;
-    btn.addEventListener("click", () => {
-      activeListId = list.id;
-      renderListPanel();
-    });
-    listTabs.appendChild(btn);
-  });
-
-  const activeList = lists.find(l => l.id === activeListId);
-  listItemInput.disabled = !activeList;
-  addListItemBtn.disabled = !activeList;
-  copyListBtn.classList.toggle("hidden", !activeList);
-  deleteListBtn.classList.toggle("hidden", !activeList);
-
-  listItemsEl.innerHTML = "";
-
-  if (!activeList) {
-    const li = document.createElement("li");
-    li.textContent = lists.length === 0
-      ? "まだリストがありません。下から新しいリストを作ってください"
-      : "リストを選んでください";
-    listItemsEl.appendChild(li);
-    return;
-  }
-
-  if (activeList.items.length === 0) {
-    const li = document.createElement("li");
-    li.textContent = "項目はまだありません";
-    listItemsEl.appendChild(li);
-    return;
-  }
-
-  activeList.items.forEach(item => {
-    const li = document.createElement("li");
-    if (item.done) li.classList.add("done");
-
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox";
-    checkbox.checked = item.done;
-    checkbox.addEventListener("change", () => {
-      const current = loadLists();
-      const l = current.find(x => x.id === activeListId);
-      const it = l && l.items.find(x => x.id === item.id);
-      if (!it) return;
-      it.done = checkbox.checked;
-      saveLists(current);
-      renderListPanel();
-    });
-
-    const span = document.createElement("span");
-    span.textContent = item.text;
-
-    const deleteBtn = document.createElement("button");
-    deleteBtn.className = "delete-task";
-    deleteBtn.textContent = "削除";
-    deleteBtn.addEventListener("click", () => {
-      const current = loadLists();
-      const l = current.find(x => x.id === activeListId);
-      if (!l) return;
-      l.items = l.items.filter(x => x.id !== item.id);
-      saveLists(current);
-      renderListPanel();
-    });
-
-    li.appendChild(checkbox);
-    li.appendChild(span);
-    li.appendChild(deleteBtn);
-    listItemsEl.appendChild(li);
-  });
-}
-
-addListItemBtn.addEventListener("click", () => {
-  const text = listItemInput.value.trim();
-  if (!text || !activeListId) return;
-  const lists = loadLists();
-  const l = lists.find(x => x.id === activeListId);
-  if (!l) return;
-  l.items.push({ id: makeId(), text, done: false });
-  saveLists(lists);
-  listItemInput.value = "";
-  renderListPanel();
-});
-listItemInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") addListItemBtn.click();
-});
-
-addListBtn.addEventListener("click", () => {
-  const name = newListNameInput.value.trim();
-  if (!name) return;
-  const lists = loadLists();
-  const newList = { id: makeId(), name, items: [] };
-  lists.push(newList);
-  saveLists(lists);
-  activeListId = newList.id;
-  newListNameInput.value = "";
-  renderListPanel();
-});
-newListNameInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") addListBtn.click();
-});
-
-copyListBtn.addEventListener("click", async () => {
-  const lists = loadLists();
-  const l = lists.find(x => x.id === activeListId);
-  if (!l) return;
-  const lines = [l.name, ...l.items.map(it => `${it.done ? "[x]" : "[ ]"} ${it.text}`)];
-  const text = lines.join("\n");
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch (e) {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    document.body.removeChild(ta);
-  }
-  copyListBtn.textContent = "コピーしました";
-  setTimeout(() => { copyListBtn.textContent = "COPY"; }, 1200);
-});
-
-deleteListBtn.addEventListener("click", () => {
-  const lists = loadLists();
-  const l = lists.find(x => x.id === activeListId);
-  if (!l) return;
-  const ok = confirm(`「${l.name}」を削除します。中の項目も含めて元に戻せませんが、よろしいですか?`);
-  if (!ok) return;
-  saveLists(lists.filter(x => x.id !== activeListId));
-  activeListId = null;
-  renderListPanel();
-});
-
-openListBtn.addEventListener("click", () => {
-  renderListPanel();
-  listOverlay.classList.remove("hidden");
-  listPanel.classList.remove("hidden");
-  lockBackgroundScroll();
-});
-
-function closeListPanel() {
-  listOverlay.classList.add("hidden");
-  listPanel.classList.add("hidden");
-  unlockBackgroundScroll();
-}
-closeListPanelBtn.addEventListener("click", closeListPanel);
-listOverlay.addEventListener("click", closeListPanel);
 
 const overlay = document.getElementById("overlay");
 const panel = document.getElementById("panel");
@@ -2457,7 +2487,7 @@ bulkDeleteBtn.addEventListener("click", () => {
 const resetAllBtn = document.getElementById("resetAllBtn");
 
 resetAllBtn.addEventListener("click", () => {
-  const ok1 = confirm("休み・マーク・予定・タスク・メモ・メモ帳・リスト・家計簿など、このアプリのデータをすべて削除して初期状態に戻します。元に戻せませんが、よろしいですか?");
+  const ok1 = confirm("休み・マーク・予定・タスク・メモ・メモ帳・家計簿など、このアプリのデータをすべて削除して初期状態に戻します。元に戻せませんが、よろしいですか?");
   if (!ok1) return;
   const ok2 = confirm("本当によろしいですか?この操作は取り消せません。");
   if (!ok2) return;
