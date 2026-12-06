@@ -414,6 +414,450 @@ habitGrid.addEventListener("click", (e) => {
   }
 });
 
+/* ==========================================================================
+   MONEY(家計簿): 月ごとの表(項目・予算・使った・残り)
+   保存データ(localStorage "moneyBookData")の形:
+     { "2026-12": { categories: [{ id, name, budget }], entries: [{ id, catId, date, amount, memo }] }, ... }
+   ・「使った」は明細(entries)の合計、「残り」は 予算 − 使った。
+   ・新しい月は、いちばん近い保存済みの月から項目と予算をコピーした「仮の表」として表示する。
+     何かを変更したときに、はじめてその月が保存される(見るだけの月は保存しない)。
+   ・画面に出す文字は、すべてtextContentで入れる(入力された文字がHTMLとして働かないように)。
+   ========================================================================== */
+const MONEY_KEY = "moneyBookData";
+const MAX_MONEY_AMOUNT = 99999999;   // 金額は1億円未満
+const MAX_MONEY_CATEGORIES = 30;     // 項目は30個まで
+const MAX_MONEY_NAME = 20;           // 項目名は20文字まで
+const MAX_MONEY_MEMO = 40;           // 明細のメモは40文字まで
+
+const openMoneyBtn = document.getElementById("openMoney");
+const moneyOverlay = document.getElementById("moneyOverlay");
+const moneyPanel = document.getElementById("moneyPanel");
+const closeMoneyPanelBtn = document.getElementById("closeMoneyPanel");
+const moneyPrevMonthBtn = document.getElementById("moneyPrevMonth");
+const moneyNextMonthBtn = document.getElementById("moneyNextMonth");
+const moneyMonthLabel = document.getElementById("moneyMonthLabel");
+const moneyTable = document.getElementById("moneyTable");
+const moneyEmptyHint = document.getElementById("moneyEmptyHint");
+const moneyNameInput = document.getElementById("moneyNameInput");
+const moneyBudgetInput = document.getElementById("moneyBudgetInput");
+const addMoneyCategoryBtn = document.getElementById("addMoneyCategoryBtn");
+const copyMoneyBtn = document.getElementById("copyMoneyBtn");
+
+const moneyDetailOverlay = document.getElementById("moneyDetailOverlay");
+const moneyDetailPanel = document.getElementById("moneyDetailPanel");
+const closeMoneyDetailBtn = document.getElementById("closeMoneyDetail");
+const moneyDetailTitle = document.getElementById("moneyDetailTitle");
+const moneyDetailMonth = document.getElementById("moneyDetailMonth");
+const moneyDetailBudget = document.getElementById("moneyDetailBudget");
+const moneyDetailSpent = document.getElementById("moneyDetailSpent");
+const moneyDetailLeft = document.getElementById("moneyDetailLeft");
+const moneyEntryDateInput = document.getElementById("moneyEntryDateInput");
+const moneyEntryAmountInput = document.getElementById("moneyEntryAmountInput");
+const moneyEntryMemoInput = document.getElementById("moneyEntryMemoInput");
+const addMoneyEntryBtn = document.getElementById("addMoneyEntryBtn");
+const moneyEntryList = document.getElementById("moneyEntryList");
+const moneyDetailNameInput = document.getElementById("moneyDetailNameInput");
+const moneyDetailBudgetInput = document.getElementById("moneyDetailBudgetInput");
+const deleteMoneyCategoryBtn = document.getElementById("deleteMoneyCategoryBtn");
+
+let moneyViewYear;
+let moneyViewMonth; // 0-11
+let moneyDetailCatId = null;
+
+function moneyMonthKey(year, month) {
+  return `${year}-${String(month + 1).padStart(2, "0")}`;
+}
+
+function formatYen(n) {
+  return n.toLocaleString("ja-JP");
+}
+
+// 入力された金額の文字を整数にする。全角の数字・カンマ・円記号・空白は許す。数字として読めない/大きすぎるときは null。
+function parseMoneyAmount(text) {
+  const s = String(text)
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[,，、\s円¥￥]/g, "");
+  if (!/^\d+$/.test(s)) return null;
+  const n = Number(s);
+  return n <= MAX_MONEY_AMOUNT ? n : null;
+}
+
+function loadMoneyBook() {
+  const raw = safeParse(localStorage.getItem(MONEY_KEY), {});
+  return (raw && typeof raw === "object" && !Array.isArray(raw)) ? raw : {};
+}
+function saveMoneyBook(book) {
+  localStorage.setItem(MONEY_KEY, JSON.stringify(book));
+}
+
+// 保存データが多少おかしくても動くように、1つずつ整えて読み込む
+function cleanMoneyCategories(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(c => c && typeof c === "object")
+    .slice(0, MAX_MONEY_CATEGORIES)
+    .map((c, i) => ({
+      id: (typeof c.id === "string" && c.id) ? c.id : "c" + i,
+      name: (typeof c.name === "string" && c.name.trim()) ? c.name.trim().slice(0, MAX_MONEY_NAME) : "項目" + (i + 1),
+      budget: (Number.isInteger(c.budget) && c.budget >= 0 && c.budget <= MAX_MONEY_AMOUNT) ? c.budget : 0,
+    }));
+}
+function cleanMoneyEntries(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(e => e && typeof e === "object" && typeof e.catId === "string"
+      && Number.isInteger(e.amount) && e.amount > 0 && e.amount <= MAX_MONEY_AMOUNT)
+    .map((e, i) => ({
+      id: (typeof e.id === "string" && e.id) ? e.id : "e" + i,
+      catId: e.catId,
+      date: typeof e.date === "string" ? e.date : "",
+      amount: e.amount,
+      memo: typeof e.memo === "string" ? e.memo.slice(0, MAX_MONEY_MEMO) : "",
+    }));
+}
+
+// その月の表を返す。保存されていない月は、いちばん近い保存済みの月(なければ、あとの月)から
+// 項目と予算だけをコピーした「仮の表」を返す。項目のidはコピー元と同じにして、仮の表でも毎回同じidになるようにする。
+function getMoneyMonth(book, year, month) {
+  const key = moneyMonthKey(year, month);
+  const saved = book[key];
+  if (saved && typeof saved === "object" && Array.isArray(saved.categories)) {
+    return { key, categories: cleanMoneyCategories(saved.categories), entries: cleanMoneyEntries(saved.entries) };
+  }
+  const keys = Object.keys(book)
+    .filter(k => /^\d{4}-\d{2}$/.test(k) && book[k] && Array.isArray(book[k].categories) && book[k].categories.length > 0)
+    .sort();
+  const earlier = keys.filter(k => k < key);
+  const later = keys.filter(k => k > key);
+  const source = earlier.length > 0 ? earlier[earlier.length - 1] : (later.length > 0 ? later[0] : null);
+  return { key, categories: source ? cleanMoneyCategories(book[source].categories) : [], entries: [] };
+}
+
+// いま見ている月の表を変更して保存する(仮の表だった月は、ここではじめて保存される)
+function updateMoneyMonth(mutator) {
+  const book = loadMoneyBook();
+  const m = getMoneyMonth(book, moneyViewYear, moneyViewMonth);
+  mutator(m);
+  book[m.key] = { categories: m.categories, entries: m.entries };
+  saveMoneyBook(book);
+}
+
+function currentMoneyMonth() {
+  return getMoneyMonth(loadMoneyBook(), moneyViewYear, moneyViewMonth);
+}
+
+// 項目ごとの 予算・使った・残り と、合計
+function summarizeMoney(m) {
+  const spentById = {};
+  m.entries.forEach(e => { spentById[e.catId] = (spentById[e.catId] || 0) + e.amount; });
+  const rows = m.categories.map(c => {
+    const spent = spentById[c.id] || 0;
+    return { id: c.id, name: c.name, budget: c.budget, spent, left: c.budget - spent };
+  });
+  const total = rows.reduce(
+    (t, r) => ({ budget: t.budget + r.budget, spent: t.spent + r.spent, left: t.left + r.left }),
+    { budget: 0, spent: 0, left: 0 }
+  );
+  return { rows, total };
+}
+
+function addMoneyNumCell(tr, value, extraClass) {
+  const td = tr.insertCell();
+  td.className = "num" + (extraClass ? " " + extraClass : "");
+  td.textContent = formatYen(value);
+  return td;
+}
+
+// 表(項目・予算・使った・残り)を描く
+function renderMoneyPanel() {
+  moneyMonthLabel.textContent = `${moneyViewYear}年${moneyViewMonth + 1}月`;
+  const { rows, total } = summarizeMoney(currentMoneyMonth());
+
+  moneyTable.innerHTML = "";
+  const headRow = moneyTable.createTHead().insertRow();
+  ["項目", "予算", "使った", "残り"].forEach((label, i) => {
+    const th = document.createElement("th");
+    th.textContent = label;
+    if (i > 0) th.className = "num";
+    headRow.appendChild(th);
+  });
+
+  const body = moneyTable.createTBody();
+  rows.forEach(r => {
+    const tr = body.insertRow();
+    tr.className = "money-row";
+    tr.tabIndex = 0;
+    tr.setAttribute("role", "button");
+    tr.setAttribute("aria-label", `${r.name}の明細を開く`);
+    const nameTd = tr.insertCell();
+    nameTd.className = "money-name";
+    nameTd.textContent = r.name;
+    addMoneyNumCell(tr, r.budget);
+    addMoneyNumCell(tr, r.spent);
+    addMoneyNumCell(tr, r.left, r.left < 0 ? "over" : "");
+    tr.addEventListener("click", () => openMoneyDetail(r.id));
+    tr.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openMoneyDetail(r.id);
+      }
+    });
+  });
+
+  if (rows.length > 0) {
+    const footRow = moneyTable.createTFoot().insertRow();
+    footRow.className = "money-total";
+    const labelTd = footRow.insertCell();
+    labelTd.textContent = "合計";
+    addMoneyNumCell(footRow, total.budget);
+    addMoneyNumCell(footRow, total.spent);
+    addMoneyNumCell(footRow, total.left, total.left < 0 ? "over" : "");
+  }
+
+  moneyEmptyHint.classList.toggle("hidden", rows.length > 0);
+  copyMoneyBtn.disabled = rows.length === 0;
+}
+
+openMoneyBtn.addEventListener("click", () => {
+  // いまカレンダーで見ている月の家計簿を開く
+  moneyViewYear = currentYear;
+  moneyViewMonth = currentMonth;
+  renderMoneyPanel();
+  moneyOverlay.classList.remove("hidden");
+  moneyPanel.classList.remove("hidden");
+  lockBackgroundScroll();
+});
+
+function closeMoneyPanel() {
+  moneyOverlay.classList.add("hidden");
+  moneyPanel.classList.add("hidden");
+  unlockBackgroundScroll();
+}
+closeMoneyPanelBtn.addEventListener("click", closeMoneyPanel);
+moneyOverlay.addEventListener("click", closeMoneyPanel);
+
+moneyPrevMonthBtn.addEventListener("click", () => {
+  moneyViewMonth--;
+  if (moneyViewMonth < 0) { moneyViewMonth = 11; moneyViewYear--; }
+  renderMoneyPanel();
+});
+moneyNextMonthBtn.addEventListener("click", () => {
+  moneyViewMonth++;
+  if (moneyViewMonth > 11) { moneyViewMonth = 0; moneyViewYear++; }
+  renderMoneyPanel();
+});
+
+// 項目を追加する
+addMoneyCategoryBtn.addEventListener("click", () => {
+  const name = moneyNameInput.value.trim().slice(0, MAX_MONEY_NAME);
+  if (!name) {
+    alert("項目名を入れてください(例: 昼食代)");
+    return;
+  }
+  const budgetText = moneyBudgetInput.value.trim();
+  const budget = budgetText === "" ? 0 : parseMoneyAmount(budgetText);
+  if (budget === null) {
+    alert("予算は数字で入れてください(例: 20000)");
+    return;
+  }
+  const m = currentMoneyMonth();
+  if (m.categories.length >= MAX_MONEY_CATEGORIES) {
+    alert(`項目は${MAX_MONEY_CATEGORIES}個までです`);
+    return;
+  }
+  if (m.categories.some(c => c.name === name)) {
+    alert("同じ名前の項目がすでにあります");
+    return;
+  }
+  updateMoneyMonth(mm => { mm.categories.push({ id: makeId(), name, budget }); });
+  moneyNameInput.value = "";
+  moneyBudgetInput.value = "";
+  renderMoneyPanel();
+});
+moneyNameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") addMoneyCategoryBtn.click(); });
+moneyBudgetInput.addEventListener("keydown", (e) => { if (e.key === "Enter") addMoneyCategoryBtn.click(); });
+
+// 表を、表計算ソフトにそのまま貼り付けられる形(タブ区切り)でコピーする。金額はカンマなしの数字にする
+copyMoneyBtn.addEventListener("click", async () => {
+  const { rows, total } = summarizeMoney(currentMoneyMonth());
+  if (rows.length === 0) return;
+  const lines = [["項目", "予算", "使った", "残り"].join("\t")];
+  rows.forEach(r => lines.push([r.name.replace(/[\t\r\n]/g, " "), r.budget, r.spent, r.left].join("\t")));
+  lines.push(["合計", total.budget, total.spent, total.left].join("\t"));
+  const text = lines.join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+  }
+  copyMoneyBtn.textContent = "コピーしました";
+  setTimeout(() => { copyMoneyBtn.textContent = "COPY"; }, 1200);
+});
+
+// ---- 項目ごとの明細の画面 ----
+function moneyEntryDateLabel(dateText) {
+  const parts = dateText.split("-");
+  return parts.length === 3 ? `${Number(parts[1])}/${Number(parts[2])}` : dateText;
+}
+
+// 合計(予算・使った・残り)と、明細の一覧を描き直す(名前・予算の入力欄はさわらない)
+function renderMoneyDetailBody() {
+  const m = currentMoneyMonth();
+  const { rows } = summarizeMoney(m);
+  const r = rows.find(x => x.id === moneyDetailCatId);
+  if (!r) {
+    closeMoneyDetail();
+    return;
+  }
+  moneyDetailBudget.textContent = formatYen(r.budget) + "円";
+  moneyDetailSpent.textContent = formatYen(r.spent) + "円";
+  moneyDetailLeft.textContent = formatYen(r.left) + "円";
+  moneyDetailLeft.classList.toggle("over", r.left < 0);
+
+  moneyEntryList.innerHTML = "";
+  const entries = m.entries
+    .map((e, index) => ({ e, index }))
+    .filter(x => x.e.catId === moneyDetailCatId)
+    .sort((a, b) => (a.e.date < b.e.date ? -1 : a.e.date > b.e.date ? 1 : a.index - b.index));
+  if (entries.length === 0) {
+    const li = document.createElement("li");
+    li.textContent = "まだ明細はありません";
+    moneyEntryList.appendChild(li);
+    return;
+  }
+  entries.forEach(({ e }) => {
+    const li = document.createElement("li");
+    const date = document.createElement("span");
+    date.className = "money-entry-date";
+    date.textContent = moneyEntryDateLabel(e.date);
+    const memo = document.createElement("span");
+    memo.className = "money-entry-memo";
+    memo.textContent = e.memo;
+    const amount = document.createElement("span");
+    amount.className = "money-entry-amount";
+    amount.textContent = formatYen(e.amount) + "円";
+    const del = document.createElement("button");
+    del.className = "delete-task";
+    del.textContent = "削除";
+    del.addEventListener("click", () => {
+      if (!confirm(`${moneyEntryDateLabel(e.date)}の${formatYen(e.amount)}円を削除します。元に戻せませんが、よろしいですか?`)) return;
+      updateMoneyMonth(mm => { mm.entries = mm.entries.filter(x => x.id !== e.id); });
+      renderMoneyDetailBody();
+    });
+    li.appendChild(date);
+    li.appendChild(memo);
+    li.appendChild(amount);
+    li.appendChild(del);
+    moneyEntryList.appendChild(li);
+  });
+}
+
+function openMoneyDetail(catId) {
+  const cat = currentMoneyMonth().categories.find(c => c.id === catId);
+  if (!cat) return;
+  moneyDetailCatId = catId;
+  moneyDetailTitle.textContent = cat.name;
+  moneyDetailMonth.textContent = `${moneyViewYear}年${moneyViewMonth + 1}月の明細`;
+  moneyDetailNameInput.value = cat.name;
+  moneyDetailBudgetInput.value = String(cat.budget);
+
+  // 日付は、この月の中から選ぶ。最初は「今日(この月のとき)」か「1日」
+  const monthKey = moneyMonthKey(moneyViewYear, moneyViewMonth);
+  const lastDay = new Date(moneyViewYear, moneyViewMonth + 1, 0).getDate();
+  const firstDate = monthKey + "-01";
+  moneyEntryDateInput.min = firstDate;
+  moneyEntryDateInput.max = monthKey + "-" + String(lastDay).padStart(2, "0");
+  const today = todayKeyString();
+  moneyEntryDateInput.value = today.slice(0, 7) === monthKey ? today : firstDate;
+  moneyEntryAmountInput.value = "";
+  moneyEntryMemoInput.value = "";
+
+  renderMoneyDetailBody();
+  moneyDetailOverlay.classList.remove("hidden");
+  moneyDetailPanel.classList.remove("hidden");
+  lockBackgroundScroll();
+}
+
+function closeMoneyDetail() {
+  if (moneyDetailPanel.classList.contains("hidden")) return;
+  moneyDetailOverlay.classList.add("hidden");
+  moneyDetailPanel.classList.add("hidden");
+  unlockBackgroundScroll();
+  moneyDetailCatId = null;
+  renderMoneyPanel(); // 明細での変更を、表に反映する
+}
+closeMoneyDetailBtn.addEventListener("click", closeMoneyDetail);
+moneyDetailOverlay.addEventListener("click", closeMoneyDetail);
+
+// 明細を足す
+addMoneyEntryBtn.addEventListener("click", () => {
+  if (moneyDetailCatId === null) return;
+  const amount = parseMoneyAmount(moneyEntryAmountInput.value);
+  if (amount === null || amount < 1) {
+    alert("金額は1円以上の数字で入れてください(例: 800)");
+    return;
+  }
+  const monthKey = moneyMonthKey(moneyViewYear, moneyViewMonth);
+  const date = moneyEntryDateInput.value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date.slice(0, 7) !== monthKey) {
+    alert(`日付は${moneyViewYear}年${moneyViewMonth + 1}月の中から選んでください`);
+    return;
+  }
+  const memo = moneyEntryMemoInput.value.trim().slice(0, MAX_MONEY_MEMO);
+  updateMoneyMonth(m => { m.entries.push({ id: makeId(), catId: moneyDetailCatId, date, amount, memo }); });
+  moneyEntryAmountInput.value = "";
+  moneyEntryMemoInput.value = "";
+  renderMoneyDetailBody();
+});
+moneyEntryAmountInput.addEventListener("keydown", (e) => { if (e.key === "Enter") addMoneyEntryBtn.click(); });
+moneyEntryMemoInput.addEventListener("keydown", (e) => { if (e.key === "Enter") addMoneyEntryBtn.click(); });
+
+// 項目名・予算の変更(入力するたびに保存する。名前を空にしたり、数字でない予算にしたりしたときは保存せず、入力欄を離れたときに元へ戻す)
+moneyDetailNameInput.addEventListener("input", () => {
+  if (moneyDetailCatId === null) return;
+  const name = moneyDetailNameInput.value.trim().slice(0, MAX_MONEY_NAME);
+  if (!name) return;
+  if (currentMoneyMonth().categories.some(c => c.id !== moneyDetailCatId && c.name === name)) return; // 同じ名前は付けられない
+  updateMoneyMonth(m => { const c = m.categories.find(x => x.id === moneyDetailCatId); if (c) c.name = name; });
+  moneyDetailTitle.textContent = name;
+});
+moneyDetailNameInput.addEventListener("change", () => {
+  const cat = currentMoneyMonth().categories.find(c => c.id === moneyDetailCatId);
+  if (cat) moneyDetailNameInput.value = cat.name;
+});
+moneyDetailBudgetInput.addEventListener("input", () => {
+  if (moneyDetailCatId === null) return;
+  const text = moneyDetailBudgetInput.value.trim();
+  const budget = text === "" ? 0 : parseMoneyAmount(text);
+  if (budget === null) return;
+  updateMoneyMonth(m => { const c = m.categories.find(x => x.id === moneyDetailCatId); if (c) c.budget = budget; });
+  renderMoneyDetailBody();
+});
+moneyDetailBudgetInput.addEventListener("change", () => {
+  const cat = currentMoneyMonth().categories.find(c => c.id === moneyDetailCatId);
+  if (cat) moneyDetailBudgetInput.value = String(cat.budget);
+});
+
+deleteMoneyCategoryBtn.addEventListener("click", () => {
+  if (moneyDetailCatId === null) return;
+  const cat = currentMoneyMonth().categories.find(c => c.id === moneyDetailCatId);
+  if (!cat) return;
+  if (!confirm(`「${cat.name}」を削除します。この月の明細も消えます。元に戻せませんが、よろしいですか?`)) return;
+  const id = moneyDetailCatId;
+  updateMoneyMonth(m => {
+    m.categories = m.categories.filter(c => c.id !== id);
+    m.entries = m.entries.filter(e => e.catId !== id);
+  });
+  closeMoneyDetail();
+});
+
 addHabitBtn.addEventListener("click", () => {
   const name = habitNameInput.value.trim();
   if (!name) return;
@@ -2013,7 +2457,7 @@ bulkDeleteBtn.addEventListener("click", () => {
 const resetAllBtn = document.getElementById("resetAllBtn");
 
 resetAllBtn.addEventListener("click", () => {
-  const ok1 = confirm("休み・マーク・予定・タスク・メモ・メモ帳・リストなど、このアプリのデータをすべて削除して初期状態に戻します。元に戻せませんが、よろしいですか?");
+  const ok1 = confirm("休み・マーク・予定・タスク・メモ・メモ帳・リスト・家計簿など、このアプリのデータをすべて削除して初期状態に戻します。元に戻せませんが、よろしいですか?");
   if (!ok1) return;
   const ok2 = confirm("本当によろしいですか?この操作は取り消せません。");
   if (!ok2) return;
@@ -2027,6 +2471,7 @@ resetAllBtn.addEventListener("click", () => {
   localStorage.removeItem(LIST_KEY);
   localStorage.removeItem(SCHEDULE_QUICK_TEXT_KEY);
   localStorage.removeItem(VIEW_KEY);
+  localStorage.removeItem(MONEY_KEY);
 
   alert("すべてのデータを削除しました");
   location.reload();

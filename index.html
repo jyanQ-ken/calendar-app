@@ -17,7 +17,7 @@
 <meta name="twitter:title" content="かんたんカレンダー">
 <meta name="twitter:description" content="余計な連携機能を削り、シンプルさだけを追求した無料のカレンダー">
 <meta name="twitter:image" content="https://jyanq-ken.github.io/calendar-app/og-image.png">
-<link rel="stylesheet" href="style.css?v=33">
+<link rel="stylesheet" href="style.css?v=34">
 </head>
 <body>
 
@@ -53,6 +53,7 @@
   <div class="link-buttons compact">
     <button id="openHabit">HABIT</button>
     <button id="openList">LIST</button>
+    <button id="openMoney">MONEY</button>
     <button id="openMonthMemo">NOTEPAD</button>
     <button id="openExport">EXPORT</button>
     <button id="openHelp">?</button>
@@ -196,6 +197,76 @@
   </div>
 </div>
 
+<div id="moneyOverlay" class="overlay hidden"></div>
+<div id="moneyPanel" class="panel hidden">
+  <div class="panel-header">
+    <h2>MONEY</h2>
+    <button id="closeMoneyPanel">×</button>
+  </div>
+
+  <div class="habit-month-nav">
+    <button id="moneyPrevMonth" class="icon-btn" aria-label="前の月">‹</button>
+    <span id="moneyMonthLabel" class="habit-month-label"></span>
+    <button id="moneyNextMonth" class="icon-btn" aria-label="次の月">›</button>
+  </div>
+
+  <p class="export-hint">月ごとの簡単な家計簿です。項目(昼食代・服代など)と1か月の予算を決めておくと、使った金額と残りが一目で分かります。項目の行をタップすると、使った金額を1件ずつ記録できます。新しい月は、前の月の項目と予算が自動でコピーされます。</p>
+
+  <div class="money-table-wrap">
+    <table id="moneyTable" class="money-table"></table>
+  </div>
+  <p id="moneyEmptyHint" class="money-empty hidden">まだ項目がありません。下の欄に項目名(例: 昼食代)と、1か月の予算(例: 20000)を入れて、ADDを押してください。</p>
+
+  <div class="task-input-row money-add-row">
+    <input type="text" id="moneyNameInput" placeholder="項目名(例: 昼食代)" maxlength="20">
+    <input type="text" id="moneyBudgetInput" class="money-budget-input" inputmode="numeric" placeholder="予算(円)">
+    <button id="addMoneyCategoryBtn">ADD</button>
+  </div>
+
+  <div class="export-buttons">
+    <button id="copyMoneyBtn">COPY</button>
+  </div>
+</div>
+
+<div id="moneyDetailOverlay" class="overlay hidden"></div>
+<div id="moneyDetailPanel" class="panel hidden">
+  <div class="panel-header">
+    <h2 id="moneyDetailTitle"></h2>
+    <button id="closeMoneyDetail">×</button>
+  </div>
+  <p id="moneyDetailMonth" class="export-hint"></p>
+
+  <div class="money-detail-summary">
+    <div><span class="money-summary-label">予算</span><span id="moneyDetailBudget" class="money-summary-value"></span></div>
+    <div><span class="money-summary-label">使った</span><span id="moneyDetailSpent" class="money-summary-value"></span></div>
+    <div><span class="money-summary-label">残り</span><span id="moneyDetailLeft" class="money-summary-value"></span></div>
+  </div>
+
+  <div class="section">
+    <h3>使った金額を足す</h3>
+    <div class="task-input-row">
+      <input type="date" id="moneyEntryDateInput" aria-label="日付">
+      <input type="text" id="moneyEntryAmountInput" inputmode="numeric" placeholder="金額(円)" aria-label="金額">
+    </div>
+    <div class="task-input-row">
+      <input type="text" id="moneyEntryMemoInput" placeholder="メモ(任意・例: 弁当)" maxlength="40">
+      <button id="addMoneyEntryBtn">ADD</button>
+    </div>
+  </div>
+  <ul id="moneyEntryList" class="task-list money-entry-list"></ul>
+
+  <div class="section">
+    <h3>この項目の設定(この月だけ変わります)</h3>
+    <div class="task-input-row">
+      <input type="text" id="moneyDetailNameInput" maxlength="20" aria-label="項目名">
+    </div>
+    <div class="task-input-row">
+      <input type="text" id="moneyDetailBudgetInput" inputmode="numeric" placeholder="予算(円)" aria-label="予算(円)">
+    </div>
+    <button type="button" id="deleteMoneyCategoryBtn" class="money-delete-btn">この項目を削除</button>
+  </div>
+</div>
+
 <div id="listOverlay" class="overlay hidden"></div>
 <div id="listPanel" class="panel hidden">
   <div class="panel-header">
@@ -273,7 +344,7 @@
 
   <details class="category-editor-wrap">
     <summary>すべてのデータを削除して初期状態に戻す</summary>
-    <p class="export-hint">休み・マーク・予定・タスク・メモ・メモ帳・リストなど、このアプリに保存されているデータを全部消して、初めて使ったときの状態に戻します。元に戻せません。</p>
+    <p class="export-hint">休み・マーク・予定・タスク・メモ・メモ帳・リスト・家計簿など、このアプリに保存されているデータを全部消して、初めて使ったときの状態に戻します。元に戻せません。</p>
     <button id="resetAllBtn" class="reset-all-btn" type="button">RESET ALL DATA</button>
   </details>
 </div>
@@ -292,6 +363,7 @@
     <h3>使い方</h3>
     <p>日付をタップすると、その日の入力画面が開きます。また、上部の印ボタン(休・☆など)を選んでおくと、入力画面を開かずカレンダー表記のままタップで印がつけられます。</p>
     <p>画面の上の「月表示」「一覧表示」で、表示を切り替えられます。一覧表示では、その月の1日から月末までが縦に並び、予定(時間つき)・タスク・メモの1行目が一目で見られます。日付の行をタップすると、月表示と同じように入力画面が開きます。</p>
+    <p>「MONEY」では、昼食代・服代などの項目ごとに1か月の予算を決めて、使った金額と残りを月ごとの表で管理できます。項目の行をタップして、使った金額を1件ずつ記録します。新しい月は、前の月の項目と予算が自動でコピーされます。</p>
     <p>日本の祝日(振替休日・国民の休日を含む)は、あらかじめ自動で表示されます。祝日の日付をアプリの中で計算しているので、インターネットとは通信せず、「データがどこにも送信されない」という安心感はそのままです。</p>
     <p class="disclaimer">※祝日の自動表示は2000年〜2099年に対応しています。今後、国が祝日のルールを変えた場合は、アプリの更新が必要になることがあります。</p>
 
@@ -330,6 +402,6 @@
 </div>
 
 <script src="holidays.js?v=1"></script>
-<script src="script.js?v=40"></script>
+<script src="script.js?v=41"></script>
 </body>
 </html>
