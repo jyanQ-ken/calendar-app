@@ -994,19 +994,10 @@ body.panel-open {
   color: var(--bg-page);
 }
 
-.mode-btn[data-mode="holiday"],
-.mode-btn[data-mode="national"] {
+.mode-btn[data-mode="holiday"] {
   border-radius: 0;
   font-weight: bold;
-}
-
-.mode-btn[data-mode="holiday"] {
   background: var(--bg-btn);
-}
-
-.mode-btn[data-mode="national"] {
-  background: var(--bg-btn);
-  color: var(--text-main);
 }
 
 .mode-btn {

@@ -17,7 +17,7 @@
 <meta name="twitter:title" content="かんたんカレンダー">
 <meta name="twitter:description" content="余計な連携機能を削り、シンプルさだけを追求した無料のカレンダー">
 <meta name="twitter:image" content="https://jyanq-ken.github.io/calendar-app/og-image.png">
-<link rel="stylesheet" href="style.css?v=28">
+<link rel="stylesheet" href="style.css?v=29">
 </head>
 <body>
 
@@ -40,7 +40,6 @@
   <div class="mark-mode-row">
     <button type="button" class="mode-btn off-btn" data-mode="off">OFF</button>
     <button type="button" class="mode-btn" data-mode="holiday">休</button>
-    <button type="button" class="mode-btn" data-mode="national">祝</button>
     <button type="button" class="mode-btn" data-mode="star"><span class="mark-symbol">☆︎</span></button>
     <button type="button" class="mode-btn" data-mode="heart"><span class="mark-symbol">♡︎</span></button>
     <button type="button" class="mode-btn" data-mode="circle"><span class="mark-symbol">○︎</span></button>
@@ -82,11 +81,6 @@
   <label class="holiday-toggle">
     <input type="checkbox" id="holidayCheck">
     休みの日にする
-  </label>
-
-  <label class="holiday-toggle">
-    <input type="checkbox" id="nationalCheck">
-    祝日にする
   </label>
 
   <div id="markChecks" class="mark-checks"></div>
@@ -270,7 +264,7 @@
 
   <details class="category-editor-wrap">
     <summary>すべてのデータを削除して初期状態に戻す</summary>
-    <p class="export-hint">休み・祝日・マーク・予定・タスク・メモ・メモ帳・リストなど、このアプリに保存されているデータを全部消して、初めて使ったときの状態に戻します。元に戻せません。</p>
+    <p class="export-hint">休み・マーク・予定・タスク・メモ・メモ帳・リストなど、このアプリに保存されているデータを全部消して、初めて使ったときの状態に戻します。元に戻せません。</p>
     <button id="resetAllBtn" class="reset-all-btn" type="button">RESET ALL DATA</button>
   </details>
 </div>
@@ -287,8 +281,9 @@
     <p>アカウント連携や他サービスとの同期といった機能をあえて持たせず、「とにかく簡単に使えること」だけを目指して作ったシンプルなカレンダーです。アプリストアからインストールする形式ではなく、ブラウザでこのページを開くだけで使えるWebアプリです。無料で、会員登録や広告もありません。日付をタップして、印つけ・予定・タスク・メモを書き込むだけで使えます。</p>
 
     <h3>使い方</h3>
-    <p>日付をタップすると、その日の入力画面が開きます。また、上部の印ボタン(休・祝・☆など)を選んでおくと、入力画面を開かずカレンダー表記のままタップで印がつけられます。</p>
-    <p>祝日・祭日は自動では表示されず、手動で「祝」マークをつける仕様です。外部のAPIと通信すれば自動化も可能ですが、通信を一切行わない設計にすることで、「データがどこにも送信されない」という分かりやすさ・安心感を優先しています。</p>
+    <p>日付をタップすると、その日の入力画面が開きます。また、上部の印ボタン(休・☆など)を選んでおくと、入力画面を開かずカレンダー表記のままタップで印がつけられます。</p>
+    <p>日本の祝日(振替休日・国民の休日を含む)は、あらかじめ自動で表示されます。祝日の日付をアプリの中で計算しているので、インターネットとは通信せず、「データがどこにも送信されない」という安心感はそのままです。</p>
+    <p class="disclaimer">※祝日の自動表示は2000年〜2099年に対応しています。今後、国が祝日のルールを変えた場合は、アプリの更新が必要になることがあります。</p>
 
     <h3>データの保存について</h3>
     <p>入力内容は<strong>この端末のブラウザの中</strong>だけに保存され、外部には送信されません。ただし別のブラウザや別の端末とはデータが共有されず、ブラウザの履歴消去で内容も消えてしまいます。大事な記録は「EXPORT(書き出し)」ボタンからコピーして、メモアプリなどに控えておくと安心です。</p>
@@ -326,6 +321,7 @@
 
 <div id="practicalModeToast" class="practical-toast hidden"></div>
 
-<script src="script.js?v=35"></script>
+<script src="holidays.js?v=1"></script>
+<script src="script.js?v=36"></script>
 </body>
 </html>

@@ -595,7 +595,6 @@ const panel = document.getElementById("panel");
 const panelDate = document.getElementById("panelDate");
 const closePanelBtn = document.getElementById("closePanel");
 const holidayCheck = document.getElementById("holidayCheck");
-const nationalCheck = document.getElementById("nationalCheck");
 const markChecks = document.getElementById("markChecks");
 const scheduleInput = document.getElementById("scheduleInput");
 const scheduleTimeInput = document.getElementById("scheduleTimeInput");
@@ -714,7 +713,7 @@ const MARK_DEFS = [
   { key: "cross", emoji: "×︎", label: "×︎" },
 ];
 
-const MODE_LABELS = { holiday: "休み", national: "祝日" };
+const MODE_LABELS = { holiday: "休み" };
 MARK_DEFS.forEach(def => { MODE_LABELS[def.key] = def.label; });
 
 markChecks.innerHTML = MARK_DEFS.map(def =>
@@ -841,12 +840,20 @@ function getDayData(data, key) {
   MARK_DEFS.forEach(def => { marks[def.key] = !!(raw.marks && raw.marks[def.key]); });
   return {
     holiday: !!raw.holiday,
-    national: !!raw.national,
     marks,
     schedule: raw.schedule || [],
     tasks: raw.tasks || [],
     memo: raw.memo !== undefined ? raw.memo : (raw.diary || ""),
   };
+}
+
+// 国の祝日の名前を返す(祝日でない日は "")。key は "2026-11-03" の形式。
+// holidays.js の計算で求めるので、通信はしません。
+// 注意: これは「表示するときだけ」使います。localStorageの保存データには入れません。
+function getAutoHolidayName(key) {
+  if (typeof getHolidayName !== "function") return ""; // holidays.jsが読み込めなかったときも、カレンダー自体は動かす
+  const parts = key.split("-").map(Number);
+  return getHolidayName(parts[0], parts[1], parts[2]);
 }
 
 // 予定は文字列(旧形式)と{text, time}(新形式)が混在しうるので、常にこの形に揃えて扱う
@@ -878,10 +885,12 @@ function saveArchive(list) {
 }
 
 function buildDayCell(key, day, dayData, todayKey) {
+  // 国の祝日なら名前が入る(祝日でない日は "")
+  const autoHolidayName = getAutoHolidayName(key);
   const cell = document.createElement("div");
   cell.className = "day-cell"
     + (dayData.holiday ? " holiday" : "")
-    + (dayData.national ? " national" : "")
+    + (autoHolidayName ? " national" : "")
     + (key === todayKey ? " today" : "");
   cell.dataset.key = key;
 
@@ -897,10 +906,11 @@ function buildDayCell(key, day, dayData, todayKey) {
     cell.appendChild(holidayLabel);
   }
 
-  if (dayData.national) {
+  if (autoHolidayName) {
     const nationalLabel = document.createElement("div");
     nationalLabel.className = "national-label";
-    nationalLabel.textContent = "祝日";
+    // 「成人の日」などの名前(マスが狭いので短い名前)を表示する
+    nationalLabel.textContent = getHolidayShortName(autoHolidayName);
     cell.appendChild(nationalLabel);
   }
 
@@ -1013,8 +1023,6 @@ function applyModeToDay(key, mode) {
   const dayData = getDayData(data, key);
   if (mode === "holiday") {
     dayData.holiday = !dayData.holiday;
-  } else if (mode === "national") {
-    dayData.national = !dayData.national;
   } else {
     dayData.marks[mode] = !dayData.marks[mode];
   }
@@ -1032,10 +1040,7 @@ function setActiveMode(mode) {
     const btnIsActive = activeMode === null ? btn.dataset.mode === "off" : btn.dataset.mode === activeMode;
     btn.classList.toggle("active", btnIsActive);
   });
-  if (activeMode === "national") {
-    modeHintLabel.textContent = "選択中: 祝日 ／ このアプリは祝日を自動判定しません。日本の暦を見ながら、祝日の日付を自分でタップして祝マークをつけてください";
-    modeHint.classList.remove("hidden");
-  } else if (activeMode === "delete") {
+  if (activeMode === "delete") {
     modeHintLabel.textContent = "選択中: 削除 ／ 削除したい日付をタップして選び(複数選択可)、下の「選択した日を削除」ボタンを押してください";
     modeHint.classList.remove("hidden");
   } else if (activeMode) {
@@ -1072,7 +1077,6 @@ function openPanel(key) {
   scheduleInput.value = "";
   taskInput.value = "";
   holidayCheck.checked = dayData.holiday;
-  nationalCheck.checked = dayData.national;
   markChecks.querySelectorAll("input[data-mark]").forEach(input => {
     input.checked = dayData.marks[input.dataset.mark];
   });
@@ -1218,12 +1222,6 @@ scheduleInput.addEventListener("keydown", (e) => {
 holidayCheck.addEventListener("change", () => {
   updateSelectedDay(d => {
     d.holiday = holidayCheck.checked;
-  });
-});
-
-nationalCheck.addEventListener("change", () => {
-  updateSelectedDay(d => {
-    d.national = nationalCheck.checked;
   });
 });
 
@@ -1825,7 +1823,7 @@ bulkDeleteBtn.addEventListener("click", () => {
 const resetAllBtn = document.getElementById("resetAllBtn");
 
 resetAllBtn.addEventListener("click", () => {
-  const ok1 = confirm("休み・祝日・マーク・予定・タスク・メモ・メモ帳・リストなど、このアプリのデータをすべて削除して初期状態に戻します。元に戻せませんが、よろしいですか?");
+  const ok1 = confirm("休み・マーク・予定・タスク・メモ・メモ帳・リストなど、このアプリのデータをすべて削除して初期状態に戻します。元に戻せませんが、よろしいですか?");
   if (!ok1) return;
   const ok2 = confirm("本当によろしいですか?この操作は取り消せません。");
   if (!ok2) return;
