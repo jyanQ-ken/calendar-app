@@ -10,7 +10,6 @@ if ("serviceWorker" in navigator) {
 
 const STORAGE_KEY = "calendarAppData";
 const ARCHIVE_KEY = "completedTasksData";
-const THEME_KEY = "themePreference";
 
 // 保存データが何らかの理由で壊れていても、アプリ全体が止まらないようにするための安全な読み込み関数。
 // 壊れていた場合はfallbackの値(空配列/空オブジェクト)を返す。
@@ -28,120 +27,9 @@ function safeParse(raw, fallback) {
   "moneyEntriesData", "moneyCategoriesData",
   "habitEntriesData", "habitNamesData",
   "healthEntriesData", "healthItemsData",
+  // 配色の切り替え(モノ/カラー/ダーク/BASIC)をやめてBASIC固定にしたため、不要になった設定
+  "themePreference", "colorThemeMode", "practicalModeOn",
 ].forEach(key => localStorage.removeItem(key));
-
-const themeToggleBtn = document.getElementById("themeToggle");
-
-const ICON_SUN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="4.2" y1="4.2" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.8" y2="19.8"/><line x1="4.2" y1="19.8" x2="6.3" y2="17.7"/><line x1="17.7" y1="6.3" x2="19.8" y2="4.2"/></svg>';
-const ICON_MOON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/></svg>';
-const ICON_PALETTE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.2 0-.9.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-3.9-4-7-9-7Z"/><circle cx="7.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="9.5" cy="7" r="1.2" fill="currentColor" stroke="none"/><circle cx="14" cy="6.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="17" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg>';
-const ICON_MONO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none"/></svg>';
-
-function effectiveTheme() {
-  const stored = localStorage.getItem(THEME_KEY);
-  if (stored === "dark" || stored === "light") return stored;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
-function updateThemeToggleLabel() {
-  const isDark = effectiveTheme() === "dark";
-  themeToggleBtn.innerHTML = isDark ? ICON_SUN : ICON_MOON;
-  themeToggleBtn.title = isDark ? "ライトモードに切り替え" : "ダークモードに切り替え";
-}
-
-function applyStoredTheme() {
-  const stored = localStorage.getItem(THEME_KEY);
-  if (stored === "dark" || stored === "light") {
-    document.documentElement.setAttribute("data-theme", stored);
-  } else {
-    document.documentElement.removeAttribute("data-theme");
-  }
-  updateThemeToggleLabel();
-}
-
-themeToggleBtn.addEventListener("click", () => {
-  const next = effectiveTheme() === "dark" ? "light" : "dark";
-  localStorage.setItem(THEME_KEY, next);
-  applyStoredTheme();
-});
-
-applyStoredTheme();
-
-const COLOR_THEME_KEY = "colorThemeMode";
-const colorThemeToggleBtn = document.getElementById("colorThemeToggle");
-
-function isColorTheme() {
-  return localStorage.getItem(COLOR_THEME_KEY) === "color";
-}
-
-function updateColorThemeToggleLabel() {
-  const isColor = isColorTheme();
-  colorThemeToggleBtn.innerHTML = isColor ? ICON_MONO : ICON_PALETTE;
-  colorThemeToggleBtn.classList.toggle("active", isColor);
-  colorThemeToggleBtn.title = isColor ? "モノトーンに切り替え" : "カラーに切り替え";
-}
-
-function applyStoredColorTheme() {
-  document.documentElement.setAttribute("data-color-theme", isColorTheme() ? "color" : "mono");
-  updateColorThemeToggleLabel();
-}
-
-colorThemeToggleBtn.addEventListener("click", () => {
-  if (isPracticalMode()) {
-    // 実務向けモード中にパレットボタンを押したら、まずそれを解除するだけにする
-    // (モノ/カラーの切り替え自体は次のクリックから)
-    setPracticalMode(false, { notify: true });
-    return;
-  }
-  localStorage.setItem(COLOR_THEME_KEY, isColorTheme() ? "mono" : "color");
-  applyStoredColorTheme();
-});
-
-applyStoredColorTheme();
-
-// 「BASIC」配色: Bボタンで入り、モノ/カラーどちらとも混ざらない、
-// 視認性重視の固定配色になる(昼夜切り替えなし)。
-// 解除は、もう一度Bボタンを押すか、パレットボタンを押す。
-const PRACTICAL_MODE_KEY = "practicalModeOn";
-const basicModeToggleBtn = document.getElementById("basicModeToggle");
-const practicalModeToast = document.getElementById("practicalModeToast");
-let practicalToastTimer = null;
-
-function showPracticalToast(message) {
-  clearTimeout(practicalToastTimer);
-  practicalModeToast.textContent = message;
-  practicalModeToast.classList.remove("hidden");
-  // hiddenを外した直後に即opacityを変えても遷移(transition)が効かないことがあるため、
-  // 次の描画フレームでshowを付ける
-  requestAnimationFrame(() => practicalModeToast.classList.add("show"));
-  practicalToastTimer = setTimeout(() => {
-    practicalModeToast.classList.remove("show");
-    setTimeout(() => practicalModeToast.classList.add("hidden"), 200);
-  }, 1600);
-}
-
-function isPracticalMode() {
-  return localStorage.getItem(PRACTICAL_MODE_KEY) === "1";
-}
-
-function setPracticalMode(on, opts) {
-  localStorage.setItem(PRACTICAL_MODE_KEY, on ? "1" : "0");
-  document.documentElement.classList.toggle("practical-mode", on);
-  basicModeToggleBtn.classList.toggle("active", on);
-  basicModeToggleBtn.title = on ? "BASICを解除" : "BASIC配色に切り替え";
-  // BASIC配色は固定色で昼夜切り替えの効果が出ないため、押しても色が変わらず
-  // 誤解を招かないよう、有効な間は昼夜ボタン自体を押せなくする。
-  themeToggleBtn.disabled = on;
-  if (opts && opts.notify) {
-    showPracticalToast(on ? "BASICモードに切り替えました" : "BASICモードを解除しました");
-  }
-}
-
-basicModeToggleBtn.addEventListener("click", () => {
-  setPracticalMode(!isPracticalMode(), { notify: true });
-});
-
-setPracticalMode(isPracticalMode());
 
 let openPanelCount = 0;
 function lockBackgroundScroll() {
