@@ -17,7 +17,7 @@
 <meta name="twitter:title" content="かんたんカレンダー">
 <meta name="twitter:description" content="余計な連携機能を削り、シンプルさだけを追求した無料のカレンダー">
 <meta name="twitter:image" content="https://jyanq-ken.github.io/calendar-app/og-image.png">
-<link rel="stylesheet" href="style.css?v=30">
+<link rel="stylesheet" href="style.css?v=31">
 </head>
 <body>
 
@@ -151,11 +151,16 @@
     <h2>NOTEPAD</h2>
     <button id="closeMonthMemoPanel">×</button>
   </div>
-  <p class="export-hint">日付や月にしばられず、思いついたことを自由に書けるメモ帳です。長期的にやりたいことのメモ書きなどにもどうぞ。</p>
+  <p class="export-hint">日付や月にしばられず、思いついたことを自由に書けるメモ帳です。長期的にやりたいことのメモ書きなどにもどうぞ。画面の下の「＋」でシートを増やして、用途ごとに分けられます。</p>
   <textarea id="monthMemoText" rows="10" placeholder="とりあえずメモ、思いついたことを自由に書けます"></textarea>
   <div class="export-buttons">
     <button id="copyMonthMemoBtn">COPY</button>
-    <button id="clearMonthMemoBtn">CLEAR ALL</button>
+    <button id="renameMemoSheetBtn">RENAME</button>
+    <button id="deleteMemoSheetBtn">DELETE</button>
+  </div>
+  <div class="memo-sheet-bar">
+    <button type="button" id="addMemoSheetBtn" class="list-tab memo-sheet-add" aria-label="シートを追加">＋</button>
+    <div id="memoSheetTabs" class="memo-sheet-tabs"></div>
   </div>
 </div>
 
@@ -322,6 +327,6 @@
 <div id="practicalModeToast" class="practical-toast hidden"></div>
 
 <script src="holidays.js?v=1"></script>
-<script src="script.js?v=37"></script>
+<script src="script.js?v=38"></script>
 </body>
 </html>

@@ -169,16 +169,107 @@ const monthMemoPanel = document.getElementById("monthMemoPanel");
 const closeMonthMemoPanelBtn = document.getElementById("closeMonthMemoPanel");
 const monthMemoText = document.getElementById("monthMemoText");
 const copyMonthMemoBtn = document.getElementById("copyMonthMemoBtn");
-const clearMonthMemoBtn = document.getElementById("clearMonthMemoBtn");
+const renameMemoSheetBtn = document.getElementById("renameMemoSheetBtn");
+const deleteMemoSheetBtn = document.getElementById("deleteMemoSheetBtn");
+const addMemoSheetBtn = document.getElementById("addMemoSheetBtn");
+const memoSheetTabs = document.getElementById("memoSheetTabs");
 
+// NOTEPADは、Excelのシートのように複数枚に分けて使える。
+// 旧: FREE_MEMO_KEY ……メモ帳が1枚だけだった頃の保存場所(文字がそのまま入っている)
+// 新: MEMO_SHEETS_KEY …… { sheets: [{ id, name, text }, ...], activeId } の形で保存する
+// 旧データは、はじめてNOTEPADを開いたときに「シート1」へ自動で引き継ぐ。
 const FREE_MEMO_KEY = "freeMemoData";
+const MEMO_SHEETS_KEY = "freeMemoSheets";
+const MAX_MEMO_SHEETS = 20;        // シートは20枚まで
+const MAX_MEMO_SHEET_NAME = 20;    // シート名は20文字まで
+
+let memoSheets = null; // NOTEPADを開いたときに読み込む
+
+function saveMemoSheets() {
+  localStorage.setItem(MEMO_SHEETS_KEY, JSON.stringify(memoSheets));
+}
+
+function normalizeMemoSheetName(name) {
+  return String(name).trim().slice(0, MAX_MEMO_SHEET_NAME);
+}
+
+function loadMemoSheets() {
+  const parsed = safeParse(localStorage.getItem(MEMO_SHEETS_KEY), null);
+  if (parsed && Array.isArray(parsed.sheets) && parsed.sheets.length > 0) {
+    // 保存データが多少おかしくても動くように、1枚ずつ整えて読み込む
+    const sheets = parsed.sheets.slice(0, MAX_MEMO_SHEETS).map((s, i) => ({
+      id: (s && typeof s.id === "string" && s.id) ? s.id : makeId(),
+      name: (s && typeof s.name === "string" && s.name.trim()) ? normalizeMemoSheetName(s.name) : "シート" + (i + 1),
+      text: (s && typeof s.text === "string") ? s.text : "",
+    }));
+    const activeId = sheets.some(s => s.id === parsed.activeId) ? parsed.activeId : sheets[0].id;
+    return { sheets, activeId };
+  }
+
+  // はじめて開いたとき: 以前のメモ帳(1枚だけの頃)の内容があれば「シート1」に引き継ぐ
+  const oldText = localStorage.getItem(FREE_MEMO_KEY) || "";
+  const id = makeId();
+  const created = { sheets: [{ id, name: "シート1", text: oldText }], activeId: id };
+  try {
+    localStorage.setItem(MEMO_SHEETS_KEY, JSON.stringify(created));
+    // 新しい場所に保存できてから、古い場所を消す(保存に失敗したら古い方は消さない)
+    localStorage.removeItem(FREE_MEMO_KEY);
+  } catch (e) {
+    console.error("メモ帳の引き継ぎ保存に失敗しました", e);
+  }
+  return created;
+}
+
+function activeMemoSheet() {
+  return memoSheets.sheets.find(s => s.id === memoSheets.activeId) || memoSheets.sheets[0];
+}
+
+// シートのタブとメモ欄を、いまの状態に合わせて描き直す
+function renderMemoSheets() {
+  const activeId = activeMemoSheet().id;
+  const prevScroll = memoSheetTabs.scrollLeft; // 作り直してもタブの横スクロール位置が飛ばないように
+
+  memoSheetTabs.innerHTML = "";
+  memoSheets.sheets.forEach(sheet => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "list-tab memo-sheet-tab" + (sheet.id === activeId ? " active" : "");
+    btn.textContent = sheet.name;
+    btn.addEventListener("click", () => {
+      if (sheet.id === memoSheets.activeId) return;
+      memoSheets.activeId = sheet.id;
+      saveMemoSheets();
+      renderMemoSheets();
+    });
+    memoSheetTabs.appendChild(btn);
+  });
+
+  // 選ばれているタブが画面から見切れていたら、見える位置までだけ動かす
+  memoSheetTabs.scrollLeft = prevScroll;
+  const activeTab = memoSheetTabs.querySelector(".memo-sheet-tab.active");
+  if (activeTab) {
+    const left = activeTab.offsetLeft;
+    const right = left + activeTab.offsetWidth;
+    if (left < memoSheetTabs.scrollLeft) {
+      memoSheetTabs.scrollLeft = left;
+    } else if (right > memoSheetTabs.scrollLeft + memoSheetTabs.clientWidth) {
+      memoSheetTabs.scrollLeft = right - memoSheetTabs.clientWidth;
+    }
+  }
+
+  monthMemoText.value = activeMemoSheet().text;
+  addMemoSheetBtn.disabled = memoSheets.sheets.length >= MAX_MEMO_SHEETS;
+}
 
 monthMemoText.addEventListener("input", () => {
-  localStorage.setItem(FREE_MEMO_KEY, monthMemoText.value);
+  if (!memoSheets) return;
+  activeMemoSheet().text = monthMemoText.value;
+  saveMemoSheets();
 });
 
 openMonthMemoBtn.addEventListener("click", () => {
-  monthMemoText.value = localStorage.getItem(FREE_MEMO_KEY) || "";
+  memoSheets = loadMemoSheets();
+  renderMemoSheets();
   monthMemoOverlay.classList.remove("hidden");
   monthMemoPanel.classList.remove("hidden");
   lockBackgroundScroll();
@@ -204,12 +295,51 @@ copyMonthMemoBtn.addEventListener("click", async () => {
   setTimeout(() => { copyMonthMemoBtn.textContent = "コピーする"; }, 1200);
 });
 
-clearMonthMemoBtn.addEventListener("click", () => {
-  if (monthMemoText.value === "") return;
-  const ok = confirm("メモ帳の内容をすべて削除します。元に戻せませんが、よろしいですか?");
-  if (!ok) return;
-  monthMemoText.value = "";
-  localStorage.setItem(FREE_MEMO_KEY, "");
+// 「＋」: 押すだけで「シート2」のような名前の新しいシートができる(名前はあとからRENAMEで変えられる)
+addMemoSheetBtn.addEventListener("click", () => {
+  if (!memoSheets) return;
+  if (memoSheets.sheets.length >= MAX_MEMO_SHEETS) {
+    alert(`シートは${MAX_MEMO_SHEETS}枚までです`);
+    return;
+  }
+  let n = memoSheets.sheets.length + 1;
+  while (memoSheets.sheets.some(s => s.name === "シート" + n)) n++;
+  const sheet = { id: makeId(), name: "シート" + n, text: "" };
+  memoSheets.sheets.push(sheet);
+  memoSheets.activeId = sheet.id;
+  saveMemoSheets();
+  renderMemoSheets();
+});
+
+renameMemoSheetBtn.addEventListener("click", () => {
+  if (!memoSheets) return;
+  const sheet = activeMemoSheet();
+  const input = prompt(`シートの名前を入力してください(${MAX_MEMO_SHEET_NAME}文字まで)`, sheet.name);
+  if (input === null) return; // キャンセル
+  const name = normalizeMemoSheetName(input);
+  if (!name) return;          // 空の名前にはしない
+  sheet.name = name;
+  saveMemoSheets();
+  renderMemoSheets();
+});
+
+deleteMemoSheetBtn.addEventListener("click", () => {
+  if (!memoSheets) return;
+  const sheet = activeMemoSheet();
+  if (memoSheets.sheets.length === 1) {
+    // 最後の1枚は、シートそのものは残して中身だけ空にする(シートが0枚にならないように)
+    if (sheet.text === "") return;
+    if (!confirm("メモ帳の内容をすべて削除します。元に戻せませんが、よろしいですか?")) return;
+    sheet.text = "";
+  } else {
+    if (!confirm(`「${sheet.name}」を削除します。中のメモも含めて元に戻せませんが、よろしいですか?`)) return;
+    const index = memoSheets.sheets.indexOf(sheet);
+    memoSheets.sheets.splice(index, 1);
+    // 消したシートの右隣(なければ左隣)を開く
+    memoSheets.activeId = (memoSheets.sheets[index] || memoSheets.sheets[index - 1]).id;
+  }
+  saveMemoSheets();
+  renderMemoSheets();
 });
 
 const HABIT_LIST_KEY = "habitListData";
@@ -1834,6 +1964,7 @@ resetAllBtn.addEventListener("click", () => {
   localStorage.removeItem(STORAGE_KEY);
   localStorage.removeItem(ARCHIVE_KEY);
   localStorage.removeItem(FREE_MEMO_KEY);
+  localStorage.removeItem(MEMO_SHEETS_KEY);
   localStorage.removeItem(HABIT_LIST_KEY);
   localStorage.removeItem(HABIT_LOG_KEY);
   localStorage.removeItem(LIST_KEY);

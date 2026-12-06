@@ -1636,6 +1636,61 @@ input[type="date"]:focus {
   border-color: var(--text-main);
 }
 
+/* NOTEPADのシート: Excelのシートのように、画面の一番下にタブを並べる。
+   タブの見た目は、LISTのタブ(.list-tab)をそのまま使うので、どの配色でも同じ見え方になる。
+   メモ欄を縦に広げ、タブの帯が画面の下に来るようにするため、パネルを縦並び(flex)にしている。 */
+#monthMemoPanel:not(.hidden) {
+  display: flex;
+  flex-direction: column;
+}
+
+#monthMemoPanel > :not(#monthMemoText) {
+  flex: 0 0 auto;
+}
+
+#monthMemoPanel #monthMemoText {
+  flex: 1 1 auto;
+  min-height: 180px;
+  resize: none;
+}
+
+.memo-sheet-bar {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-medium);
+}
+
+.memo-sheet-add {
+  width: 44px;
+  padding: 0;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.memo-sheet-add:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.memo-sheet-tabs {
+  display: flex;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  position: relative; /* タブの位置(offsetLeft)を、この帯の左端から測るため */
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.memo-sheet-tab {
+  max-width: 11em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .list-manage-row {
   display: flex;
   justify-content: flex-end;
