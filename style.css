@@ -127,7 +127,9 @@ html.practical-mode .app {
 html.practical-mode .schedule-list-btn,
 html.practical-mode .mode-btn.active,
 html.practical-mode .icon-btn.active,
+html.practical-mode .view-btn.active,
 html.practical-mode .day-cell.selected-for-delete,
+html.practical-mode .day-row.selected-for-delete,
 html.practical-mode .task-input-row button,
 html.practical-mode #saveDiary,
 html.practical-mode .export-buttons button,
@@ -140,7 +142,8 @@ html.practical-mode .schedule-quick-edit-btn.active {
   color: #ffffff !important;
 }
 
-html.practical-mode .day-cell.selected-for-delete .day-number {
+html.practical-mode .day-cell.selected-for-delete .day-number,
+html.practical-mode .day-row.selected-for-delete * {
   color: #ffffff !important;
 }
 
@@ -148,7 +151,8 @@ html.practical-mode .schedule-list-btn:hover {
   background: #185abc !important;
 }
 
-html.practical-mode .day-cell.today {
+html.practical-mode .day-cell.today,
+html.practical-mode .day-row.today:not(.selected-for-delete) {
   background: #d2e3fc !important;
 }
 
@@ -475,6 +479,198 @@ body.panel-open {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   「月表示」「一覧表示」の切り替え と 一覧表示(1日〜月末が縦に並ぶ)
+   一覧の行の色の決め方は、月表示のマス(.day-cell)と同じ:
+   日曜=祝日と同じ色、土曜=「土」と同じ色、祝日が最優先、削除で選んだ行は白抜き。
+   注意: 同じ強さのルールは「後ろに書いたものが勝つ」ので、下の順番を入れ替えないこと。
+   ========================================================================== */
+.view-switch {
+  display: flex;
+  gap: 1px;
+  margin-bottom: 8px;
+  background: var(--border-list);
+  border: 1px solid var(--border-medium);
+}
+
+.view-btn {
+  flex: 1 1 0;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 0;
+  background: var(--bg-btn);
+  color: var(--text-main);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.view-btn.active {
+  background: var(--text-main);
+  color: var(--bg-page);
+}
+
+.day-list {
+  display: none;
+}
+
+html[data-view="list"] .weekdays,
+html[data-view="list"] .calendar-grid {
+  display: none;
+}
+
+html[data-view="list"] .day-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--border-list);
+  border: 1px solid var(--border-list);
+}
+
+.day-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 10px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.day-row:hover {
+  background: var(--bg-hover-accent);
+}
+
+.day-row.holiday {
+  background: linear-gradient(135deg, var(--holiday-grad-a), var(--holiday-grad-b));
+  box-shadow: inset 0 0 0 1px var(--border-medium);
+}
+
+.day-row.today {
+  box-shadow: inset 0 0 0 2px var(--today-ring);
+}
+
+.row-date {
+  flex: 0 0 2.6em;
+  text-align: center;
+  line-height: 1.15;
+}
+
+.row-day {
+  display: block;
+  font-size: 1.15rem;
+  font-weight: bold;
+}
+
+.row-dow {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.day-row.sun .row-day,
+.day-row.sun .row-dow {
+  color: var(--national-color);
+}
+
+.day-row.sat .row-day,
+.day-row.sat .row-dow {
+  color: var(--schedule-color);
+}
+
+.day-row.national .row-day,
+.day-row.national .row-dow {
+  color: var(--national-color);
+}
+
+.day-row.national .row-day {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 2px;
+}
+
+.row-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 0.75rem;
+  font-weight: bold;
+}
+
+.row-rest {
+  color: var(--holiday-label-color);
+}
+
+.row-holiday {
+  color: var(--national-color);
+}
+
+.row-sch {
+  font-size: 0.85rem;
+  color: var(--schedule-color);
+  overflow-wrap: anywhere;
+}
+
+.row-time {
+  margin-right: 0.5em;
+  font-weight: 700;
+}
+
+.row-task {
+  font-size: 0.85rem;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+.row-memo {
+  font-size: 0.8rem;
+  color: var(--text-info);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.day-row.selected-for-delete {
+  background: var(--text-main);
+  color: var(--bg-page);
+  box-shadow: inset 0 0 0 2px var(--text-main);
+}
+
+.day-row.selected-for-delete .row-day,
+.day-row.selected-for-delete .row-dow,
+.day-row.selected-for-delete .row-rest,
+.day-row.selected-for-delete .row-holiday,
+.day-row.selected-for-delete .row-sch,
+.day-row.selected-for-delete .row-task,
+.day-row.selected-for-delete .row-memo,
+.day-row.selected-for-delete .mark-row [data-mark-key] {
+  color: var(--bg-page);
+}
+
+.list-nav {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  background: var(--bg-card);
+}
+
+.list-nav .list-tab {
+  flex: 1 1 0;
+  text-align: center;
 }
 
 .overlay {

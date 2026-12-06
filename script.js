@@ -32,7 +32,9 @@ function safeParse(raw, fallback) {
 ].forEach(key => localStorage.removeItem(key));
 
 let openPanelCount = 0;
+let savedScrollY = 0; // 一覧表示で下までスクロールしていても、パネルを閉じたら元の位置に戻すため
 function lockBackgroundScroll() {
+  if (openPanelCount === 0) savedScrollY = window.scrollY;
   openPanelCount++;
   document.body.classList.add("panel-open");
 }
@@ -40,6 +42,7 @@ function unlockBackgroundScroll() {
   openPanelCount = Math.max(0, openPanelCount - 1);
   if (openPanelCount === 0) {
     document.body.classList.remove("panel-open");
+    window.scrollTo(0, savedScrollY);
   }
 }
 
@@ -51,6 +54,12 @@ const monthLabel = document.getElementById("monthLabel");
 const calendarGrid = document.getElementById("calendarGrid");
 const prevMonthBtn = document.getElementById("prevMonth");
 const nextMonthBtn = document.getElementById("nextMonth");
+
+// 表示のしかた: "calendar"=月表示 / "list"=一覧表示(最後に使った方を覚えておく)
+const VIEW_KEY = "calendarViewMode";
+const dayList = document.getElementById("dayList");
+const viewButtons = document.querySelectorAll(".view-btn");
+let currentView = localStorage.getItem(VIEW_KEY) === "list" ? "list" : "calendar";
 const openMonthMemoBtn = document.getElementById("openMonthMemo");
 const monthMemoOverlay = document.getElementById("monthMemoOverlay");
 const monthMemoPanel = document.getElementById("monthMemoPanel");
@@ -902,6 +911,31 @@ function saveArchive(list) {
   localStorage.setItem(ARCHIVE_KEY, JSON.stringify(list));
 }
 
+// 印(☆♡○△×)を並べた1行を作る(月表示のマスも、一覧表示の行も、これを使う)
+function createMarkRow(activeMarks) {
+  const markRow = document.createElement("div");
+  markRow.className = "mark-row";
+  activeMarks.forEach((def, index) => {
+    const span = document.createElement("span");
+    span.textContent = def.emoji;
+    span.dataset.markKey = def.key;
+    markRow.appendChild(span);
+    if (index < activeMarks.length - 1) markRow.appendChild(document.createTextNode(" "));
+  });
+  return markRow;
+}
+
+// 日付をタップしたときの動き(月表示のマスも、一覧表示の行も、同じ)
+function handleDayTap(key) {
+  if (activeMode === "delete") {
+    toggleDeleteSelection(key);
+  } else if (activeMode) {
+    applyModeToDay(key, activeMode);
+  } else {
+    openPanel(key);
+  }
+}
+
 function buildDayCell(key, day, dayData, todayKey) {
   // 国の祝日なら名前が入る(祝日でない日は "")
   const autoHolidayName = getAutoHolidayName(key);
@@ -936,32 +970,13 @@ function buildDayCell(key, day, dayData, todayKey) {
   }
 
   const activeMarks = MARK_DEFS.filter(def => dayData.marks[def.key]);
-  if (activeMarks.length > 0) {
-    const markRow = document.createElement("div");
-    markRow.className = "mark-row";
-    activeMarks.forEach((def, index) => {
-      const span = document.createElement("span");
-      span.textContent = def.emoji;
-      span.dataset.markKey = def.key;
-      markRow.appendChild(span);
-      if (index < activeMarks.length - 1) markRow.appendChild(document.createTextNode(" "));
-    });
-    cell.appendChild(markRow);
-  }
+  if (activeMarks.length > 0) cell.appendChild(createMarkRow(activeMarks));
 
   if (activeMode === "delete" && deleteSelection.has(key)) {
     cell.classList.add("selected-for-delete");
   }
 
-  cell.addEventListener("click", () => {
-    if (activeMode === "delete") {
-      toggleDeleteSelection(key);
-    } else if (activeMode) {
-      applyModeToDay(key, activeMode);
-    } else {
-      openPanel(key);
-    }
-  });
+  cell.addEventListener("click", () => handleDayTap(key));
 
   if (dayData.schedule && dayData.schedule.length > 0) {
     const scheduleEl = document.createElement("div");
@@ -997,13 +1012,152 @@ function buildDayCell(key, day, dayData, todayKey) {
   return cell;
 }
 
+const WEEKDAY_NAMES = ["日", "月", "火", "水", "木", "金", "土"];
+
+// 一覧表示: 1日分の「行」を作る。予定とタスクは全件、メモは1行目だけを出す。
+function buildDayRow(key, day, dayData, todayKey) {
+  const autoHolidayName = getAutoHolidayName(key);
+  const weekday = new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8, 10))).getDay();
+  const row = document.createElement("div");
+  row.className = "day-row"
+    + (weekday === 0 ? " sun" : weekday === 6 ? " sat" : "")
+    + (dayData.holiday ? " holiday" : "")
+    + (autoHolidayName ? " national" : "")
+    + (key === todayKey ? " today" : "");
+  row.dataset.key = key;
+
+  // 左: 日にちと曜日
+  const dateEl = document.createElement("div");
+  dateEl.className = "row-date";
+  const dayEl = document.createElement("span");
+  dayEl.className = "row-day";
+  dayEl.textContent = day;
+  const dowEl = document.createElement("span");
+  dowEl.className = "row-dow";
+  dowEl.textContent = WEEKDAY_NAMES[weekday];
+  dateEl.appendChild(dayEl);
+  dateEl.appendChild(dowEl);
+  row.appendChild(dateEl);
+
+  // 右: 休み・祝日名・印 / 予定 / タスク / メモ
+  const body = document.createElement("div");
+  body.className = "row-body";
+
+  const activeMarks = MARK_DEFS.filter(def => dayData.marks[def.key]);
+  if (dayData.holiday || autoHolidayName || activeMarks.length > 0) {
+    const tags = document.createElement("div");
+    tags.className = "row-tags";
+    if (dayData.holiday) {
+      const rest = document.createElement("span");
+      rest.className = "row-rest";
+      rest.textContent = "休み";
+      tags.appendChild(rest);
+    }
+    if (autoHolidayName) {
+      const holiday = document.createElement("span");
+      holiday.className = "row-holiday";
+      holiday.textContent = autoHolidayName; // 一覧は広いので、短くせず正式な名前を出す
+      tags.appendChild(holiday);
+    }
+    if (activeMarks.length > 0) tags.appendChild(createMarkRow(activeMarks));
+    body.appendChild(tags);
+  }
+
+  // 予定は時間順に全件。クイック登録(A/B/C)の予定は、月表示のマスと同じく内容を伏せてA/B/Cの文字だけ出す
+  sortScheduleEntries(dayData.schedule).forEach(({ item }) => {
+    const line = document.createElement("div");
+    line.className = "row-sch";
+    if (item.time) {
+      const time = document.createElement("span");
+      time.className = "row-time";
+      time.textContent = item.time;
+      line.appendChild(time);
+    }
+    const quickSlot = findQuickSlotByText(item.text);
+    line.appendChild(document.createTextNode(quickSlot !== null ? QUICK_SLOT_LABELS[quickSlot] : item.text));
+    body.appendChild(line);
+  });
+
+  // タスクは未完了のものだけが日ごとに保存されている(完了すると履歴へ移る)ので、全件並べる
+  (dayData.tasks || []).forEach(task => {
+    const line = document.createElement("div");
+    line.className = "row-task";
+    line.textContent = "□ " + task.text;
+    body.appendChild(line);
+  });
+
+  // メモは最初の1行だけ(全文は、行をタップして開く入力画面で読める)
+  const memoLine = (dayData.memo || "").split(/\r?\n/).find(l => l.trim() !== "");
+  if (memoLine !== undefined) {
+    const memo = document.createElement("div");
+    memo.className = "row-memo";
+    memo.textContent = "メモ: " + memoLine.trim();
+    body.appendChild(memo);
+  }
+  row.appendChild(body);
+
+  if (activeMode === "delete" && deleteSelection.has(key)) {
+    row.classList.add("selected-for-delete");
+  }
+  row.addEventListener("click", () => handleDayTap(key));
+  return row;
+}
+
 function todayKeyString() {
   const now = new Date();
   return dateKey(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
+// 一覧表示: 1日〜月末の行を縦に並べ、一番下に「前の月・次の月」を置く(上までもどらなくていいように)
+function renderDayList() {
+  dayList.innerHTML = "";
+  const data = loadData();
+  const todayKey = todayKeyString();
+  const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+  for (let day = 1; day <= daysInMonth; day++) {
+    const key = dateKey(currentYear, currentMonth, day);
+    dayList.appendChild(buildDayRow(key, day, getDayData(data, key), todayKey));
+  }
+
+  const nav = document.createElement("div");
+  nav.className = "list-nav";
+  [["‹ 前の月", prevMonthBtn], ["次の月 ›", nextMonthBtn]].forEach(([label, target]) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "list-tab";
+    btn.textContent = label;
+    btn.addEventListener("click", () => target.click());
+    nav.appendChild(btn);
+  });
+  dayList.appendChild(nav);
+}
+
+// 一覧表示では「今日」の行が見える位置へ。今日がその月になければ、先頭へ
+function scrollListToFocus() {
+  const todayRow = currentView === "list" ? dayList.querySelector(".day-row.today") : null;
+  if (todayRow) {
+    todayRow.scrollIntoView({ block: "center" });
+  } else {
+    window.scrollTo(0, 0);
+  }
+}
+
 function renderCalendar() {
   monthLabel.innerHTML = `<span class="month-label-year">${currentYear}年</span> <span class="month-label-month">${currentMonth + 1}月</span>`;
+
+  // 表示のしかた(月表示 / 一覧表示)に合わせて、見せる方だけを作る
+  document.documentElement.dataset.view = currentView;
+  viewButtons.forEach(btn => {
+    const active = btn.dataset.view === currentView;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  if (currentView === "list") {
+    calendarGrid.innerHTML = "";
+    renderDayList();
+    return;
+  }
+  dayList.innerHTML = "";
   calendarGrid.innerHTML = "";
 
   const data = loadData();
@@ -1027,7 +1181,8 @@ function renderCalendar() {
 // 印つけモード・削除モードでの連続タップ用に、カレンダー全体を作り直さず
 // タップされたそのマス1つだけを差し替える(全体再構築より軽く、反応が速い)
 function updateDayCell(key) {
-  const oldCell = calendarGrid.querySelector(`.day-cell[data-key="${key}"]`);
+  const isList = currentView === "list";
+  const oldCell = (isList ? dayList : calendarGrid).querySelector(`[data-key="${key}"]`);
   if (!oldCell) {
     renderCalendar();
     return;
@@ -1035,7 +1190,7 @@ function updateDayCell(key) {
   const day = Number(key.slice(-2));
   const data = loadData();
   const dayData = getDayData(data, key);
-  const newCell = buildDayCell(key, day, dayData, todayKeyString());
+  const newCell = (isList ? buildDayRow : buildDayCell)(key, day, dayData, todayKeyString());
   oldCell.replaceWith(newCell);
 }
 
@@ -1606,6 +1761,7 @@ prevMonthBtn.addEventListener("click", () => {
     currentYear--;
   }
   renderCalendar();
+  if (currentView === "list") scrollListToFocus();
 });
 
 nextMonthBtn.addEventListener("click", () => {
@@ -1615,6 +1771,19 @@ nextMonthBtn.addEventListener("click", () => {
     currentYear++;
   }
   renderCalendar();
+  if (currentView === "list") scrollListToFocus();
+});
+
+// 「月表示」「一覧表示」の切り替え
+viewButtons.forEach(btn => {
+  btn.addEventListener("click", () => {
+    const next = btn.dataset.view === "list" ? "list" : "calendar";
+    if (next === currentView) return;
+    currentView = next;
+    localStorage.setItem(VIEW_KEY, next);
+    renderCalendar();
+    scrollListToFocus();
+  });
 });
 
 function csvEscape(value) {
@@ -1857,6 +2026,7 @@ resetAllBtn.addEventListener("click", () => {
   localStorage.removeItem(HABIT_LOG_KEY);
   localStorage.removeItem(LIST_KEY);
   localStorage.removeItem(SCHEDULE_QUICK_TEXT_KEY);
+  localStorage.removeItem(VIEW_KEY);
 
   alert("すべてのデータを削除しました");
   location.reload();
@@ -1883,6 +2053,7 @@ function init() {
   currentYear = today.getFullYear();
   currentMonth = today.getMonth();
   renderCalendar();
+  if (currentView === "list") scrollListToFocus();
 }
 
 init();

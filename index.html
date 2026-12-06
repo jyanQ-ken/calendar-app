@@ -17,7 +17,7 @@
 <meta name="twitter:title" content="かんたんカレンダー">
 <meta name="twitter:description" content="余計な連携機能を削り、シンプルさだけを追求した無料のカレンダー">
 <meta name="twitter:image" content="https://jyanq-ken.github.io/calendar-app/og-image.png">
-<link rel="stylesheet" href="style.css?v=32">
+<link rel="stylesheet" href="style.css?v=33">
 </head>
 <body>
 
@@ -27,6 +27,11 @@
     <h1 id="monthLabel"></h1>
     <button id="nextMonth" class="icon-btn" aria-label="次の月">›</button>
   </header>
+
+  <div class="view-switch" role="group" aria-label="表示のしかた">
+    <button type="button" class="view-btn active" data-view="calendar" aria-pressed="true">月表示</button>
+    <button type="button" class="view-btn" data-view="list" aria-pressed="false">一覧表示</button>
+  </div>
 
   <div class="schedule-list-buttons">
     <button id="openScheduleList" class="schedule-list-btn">SCHEDULE</button>
@@ -66,6 +71,8 @@
   </div>
 
   <div id="calendarGrid" class="calendar-grid"></div>
+
+  <div id="dayList" class="day-list"></div>
 </div>
 
 <div id="overlay" class="overlay hidden"></div>
@@ -284,6 +291,7 @@
 
     <h3>使い方</h3>
     <p>日付をタップすると、その日の入力画面が開きます。また、上部の印ボタン(休・☆など)を選んでおくと、入力画面を開かずカレンダー表記のままタップで印がつけられます。</p>
+    <p>画面の上の「月表示」「一覧表示」で、表示を切り替えられます。一覧表示では、その月の1日から月末までが縦に並び、予定(時間つき)・タスク・メモの1行目が一目で見られます。日付の行をタップすると、月表示と同じように入力画面が開きます。</p>
     <p>日本の祝日(振替休日・国民の休日を含む)は、あらかじめ自動で表示されます。祝日の日付をアプリの中で計算しているので、インターネットとは通信せず、「データがどこにも送信されない」という安心感はそのままです。</p>
     <p class="disclaimer">※祝日の自動表示は2000年〜2099年に対応しています。今後、国が祝日のルールを変えた場合は、アプリの更新が必要になることがあります。</p>
 
@@ -322,6 +330,6 @@
 </div>
 
 <script src="holidays.js?v=1"></script>
-<script src="script.js?v=39"></script>
+<script src="script.js?v=40"></script>
 </body>
 </html>
