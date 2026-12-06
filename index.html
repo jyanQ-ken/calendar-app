@@ -98,7 +98,7 @@
       <button type="button" id="scheduleQuickEditBtn" class="schedule-quick-edit-btn">登録内容を変更</button>
     </div>
     <div class="task-input-row">
-      <input type="text" id="scheduleInput" placeholder="新しい予定を入力">
+      <input type="text" autocomplete="off" id="scheduleInput" placeholder="新しい予定を入力">
       <input type="time" id="scheduleTimeInput" class="schedule-time-input" aria-label="時間(任意)">
       <button id="addSchedule">ADD</button>
     </div>
@@ -108,7 +108,7 @@
   <section class="section">
     <h3>TASK</h3>
     <div class="task-input-row">
-      <input type="text" id="taskInput" placeholder="新しいタスクを入力">
+      <input type="text" autocomplete="off" id="taskInput" placeholder="新しいタスクを入力">
       <button id="addTask">ADD</button>
     </div>
     <ul id="taskList" class="task-list"></ul>
@@ -136,7 +136,7 @@
     <h2>SCHEDULE</h2>
     <button id="closeScheduleListPanel">×</button>
   </div>
-  <input type="text" id="scheduleSearchInput" class="schedule-search-input" placeholder="予定をキーワードで探す">
+  <input type="text" autocomplete="off" id="scheduleSearchInput" class="schedule-search-input" placeholder="予定をキーワードで探す">
   <ul id="scheduleListAll" class="task-list"></ul>
 </div>
 
@@ -192,7 +192,7 @@
   </div>
 
   <div class="task-input-row">
-    <input type="text" id="habitNameInput" placeholder="新しい習慣を追加(例: 早起き・運動・読書)">
+    <input type="text" autocomplete="off" id="habitNameInput" placeholder="新しい習慣を追加(例: 早起き・運動・読書)">
     <button id="addHabitBtn">ADD</button>
   </div>
 </div>
@@ -218,8 +218,8 @@
   <p id="moneyEmptyHint" class="money-empty hidden">まだ項目がありません。下の欄に項目名(例: 昼食代)と、1か月の予算(例: 20000)を入れて、ADDを押してください。</p>
 
   <div class="task-input-row money-add-row">
-    <input type="text" id="moneyNameInput" placeholder="項目名(例: 昼食代)" maxlength="20">
-    <input type="text" id="moneyBudgetInput" class="money-budget-input" inputmode="numeric" placeholder="予算(円)">
+    <input type="text" autocomplete="off" id="moneyNameInput" placeholder="項目名(例: 昼食代)" maxlength="20">
+    <input type="text" autocomplete="off" id="moneyBudgetInput" class="money-budget-input" inputmode="numeric" placeholder="予算(円)">
     <button id="addMoneyCategoryBtn">ADD</button>
   </div>
 
@@ -246,10 +246,10 @@
     <h3>使った金額を足す</h3>
     <div class="task-input-row">
       <input type="date" id="moneyEntryDateInput" aria-label="日付">
-      <input type="text" id="moneyEntryAmountInput" inputmode="numeric" placeholder="金額(円)" aria-label="金額">
+      <input type="text" autocomplete="off" id="moneyEntryAmountInput" inputmode="numeric" placeholder="金額(円)" aria-label="金額">
     </div>
     <div class="task-input-row">
-      <input type="text" id="moneyEntryMemoInput" placeholder="メモ(任意・例: 弁当)" maxlength="40">
+      <input type="text" autocomplete="off" id="moneyEntryMemoInput" placeholder="メモ(任意・例: 弁当)" maxlength="40">
       <button id="addMoneyEntryBtn">ADD</button>
     </div>
   </div>
@@ -258,10 +258,10 @@
   <div class="section">
     <h3>この項目の設定(この月だけ変わります)</h3>
     <div class="task-input-row">
-      <input type="text" id="moneyDetailNameInput" maxlength="20" aria-label="項目名">
+      <input type="text" autocomplete="off" id="moneyDetailNameInput" maxlength="20" aria-label="項目名">
     </div>
     <div class="task-input-row">
-      <input type="text" id="moneyDetailBudgetInput" inputmode="numeric" placeholder="予算(円)" aria-label="予算(円)">
+      <input type="text" autocomplete="off" id="moneyDetailBudgetInput" inputmode="numeric" placeholder="予算(円)" aria-label="予算(円)">
     </div>
     <button type="button" id="deleteMoneyCategoryBtn" class="money-delete-btn">この項目を削除</button>
   </div>
@@ -278,7 +278,7 @@
   <div id="listTabs" class="list-tabs"></div>
 
   <div class="task-input-row">
-    <input type="text" id="listItemInput" placeholder="項目を追加(例: 牛乳)">
+    <input type="text" autocomplete="off" id="listItemInput" placeholder="項目を追加(例: 牛乳)">
     <button id="addListItemBtn">ADD</button>
   </div>
   <ul id="listItemsEl" class="task-list"></ul>
@@ -291,7 +291,7 @@
   <div class="section">
     <h3>新しいリストを作る</h3>
     <div class="task-input-row">
-      <input type="text" id="newListNameInput" placeholder="リスト名を入力(例: 買い物)">
+      <input type="text" autocomplete="off" id="newListNameInput" placeholder="リスト名を入力(例: 買い物)">
       <button id="addListBtn">ADD LIST</button>
     </div>
   </div>
