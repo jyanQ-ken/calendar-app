@@ -838,15 +838,45 @@ html.practical-mode .mg-day.today > * {
   background: #d2e3fc !important;
 }
 
-/* HABITの表: 数と✓はまん中にそろえる */
+/* HABITの表: 数はまん中にそろえる */
 .money-grid.habit-table td {
   text-align: center;
 }
 
-.money-grid .habit-check {
-  color: var(--accent);
-  font-size: 1.3rem;
-  font-weight: 900;
+/* 達成したマスは濃いグレーで塗りつぶす(マスいっぱいに重ねるので、今日の行の水色より上に出る) */
+.money-grid td.habit-done {
+  position: relative;
+}
+
+.money-grid td.habit-done::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #3c4043;
+}
+
+/* タップして塗った瞬間だけ、まん中からぐっと広がる */
+.money-grid td.habit-just-done::after {
+  animation: habit-fill 0.25s ease-out;
+}
+
+@keyframes habit-fill {
+  0% { transform: scale(0.2); opacity: 0.4; }
+  70% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .money-grid td.habit-just-done::after { animation: none; }
+}
+
+#habitPanel .habit-progress-fill {
+  background: #3c4043;
+}
+
+#habitPanel .habit-progress-text.all-done {
+  color: var(--text-main);
+  font-weight: 800;
 }
 
 .money-empty {

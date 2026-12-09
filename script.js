@@ -459,7 +459,7 @@ deleteMemoSheetBtn.addEventListener("click", () => {
 });
 
 /* ==========================================================================
-   HABIT: 月ごとの表。列=項目、行=日付(MONEYと同じ形)。マスをタップすると✓が付き、もう一度で消える
+   HABIT: 月ごとの表。列=項目、行=日付(MONEYと同じ形)。マスをタップすると濃いグレーに塗りつぶされ、もう一度で消える
    保存データの形は、表の形にする前と同じ(縦と横を入れ替えて見せているだけ):
      habitListData = [{ id, name }]
      habitLogData  = { "YYYY-MM-DD": { 項目id: true / false } }
@@ -559,19 +559,19 @@ function renderHabitPanel() {
     const tr = addSheetDayRow(body, habitViewYear, habitViewMonth, i + 1, today);
     list.forEach(h => {
       const done = !!(log[key] && log[key][h.id]);
-      const td = mgCell(tr, "td", done ? "✓" : "", "mg-cell habit-check", { date: key, habit: h.id });
-      td.setAttribute("aria-label", `${h.name} ${key}${done ? " チェック済み" : ""}`);
+      const td = mgCell(tr, "td", "", "mg-cell habit-check" + (done ? " habit-done" : ""), { date: key, habit: h.id });
+      td.setAttribute("aria-label", `${h.name} ${key}${done ? " 達成" : ""}`);
     });
   });
 
-  if (dayKeys.includes(today)) {
-    const doneCount = list.filter(h => log[today] && log[today][h.id]).length;
-    habitProgressFill.style.width = `${Math.round((doneCount / list.length) * 100)}%`;
-    habitProgressText.textContent = `今日: ${doneCount} / ${list.length} 達成`;
-  } else {
-    habitProgressFill.style.width = "0%";
-    habitProgressText.textContent = "";
-  }
+  const isCurrentMonth = dayKeys.includes(today);
+  const doneCount = isCurrentMonth ? list.filter(h => log[today] && log[today][h.id]).length : 0;
+  const allDone = doneCount === list.length;
+  habitProgressFill.style.width = `${Math.round((doneCount / list.length) * 100)}%`;
+  habitProgressText.textContent = !isCurrentMonth ? ""
+    : allDone ? "今日はぜんぶ達成!"
+    : `今日: ${doneCount} / ${list.length} 達成`;
+  habitProgressText.classList.toggle("all-done", allDone);
 }
 
 // チェックや項目を変えたあとの描き直し。見ていた位置はそのままにする
@@ -635,6 +635,11 @@ habitGrid.addEventListener("click", (e) => {
   log[date][id] = !log[date][id];
   saveHabitLog(log);
   refreshHabitPanel();
+  if (log[date][id]) { // 塗った瞬間だけ、まん中から広がる動きを付ける
+    const cell = [...habitGrid.querySelectorAll("td.habit-done")]
+      .find(td => td.dataset.date === date && td.dataset.habit === id);
+    if (cell) cell.classList.add("habit-just-done");
+  }
 });
 
 function habitNameError(name, ownId) {
@@ -703,7 +708,7 @@ copyHabitBtn.addEventListener("click", () => {
   lines.push(["全部", ...list.map(h => habitCountIn(log, Object.keys(log), h.id))].join("\t"));
   dayKeys.forEach((key, i) => {
     const weekday = WEEKDAY_NAMES[new Date(habitViewYear, habitViewMonth, i + 1).getDay()];
-    lines.push([`${habitViewMonth + 1}/${i + 1}(${weekday})`, ...list.map(h => (log[key] && log[key][h.id]) ? "✓" : "")].join("\t"));
+    lines.push([`${habitViewMonth + 1}/${i + 1}(${weekday})`, ...list.map(h => (log[key] && log[key][h.id]) ? "■" : "")].join("\t"));
   });
   copySheetText(lines.join("\n"), copyHabitBtn);
 });
