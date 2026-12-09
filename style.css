@@ -704,6 +704,7 @@ html[data-view="list"] .day-list {
   margin-bottom: 8px;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior: none; /* 表の端で引っぱっても、ゴムのように「ビヨン」と動かないようにする */
   border: 1px solid var(--border-list);
   background: var(--bg-card);
 }

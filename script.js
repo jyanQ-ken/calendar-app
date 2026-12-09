@@ -672,6 +672,7 @@ const moneyDlgCalc = document.getElementById("moneyDlgCalc");
 const moneyDlgPreview = document.getElementById("moneyDlgPreview");
 const moneyDlgLabel2 = document.getElementById("moneyDlgLabel2");
 const moneyDlgInput2 = document.getElementById("moneyDlgInput2");
+const moneyDlgPreview2 = document.getElementById("moneyDlgPreview2");
 const moneyDlgError = document.getElementById("moneyDlgError");
 const moneyDlgCancel = document.getElementById("moneyDlgCancel");
 const moneyDlgOk = document.getElementById("moneyDlgOk");
@@ -685,8 +686,9 @@ function moneyMonthKey(year, month) {
   return `${year}-${String(month + 1).padStart(2, "0")}`;
 }
 
+// 画面に出す金額の形(例: ¥20,000 / -¥3,000)。COPYでは使わない(表計算で計算できるように、数字のまま出す)
 function formatYen(n) {
-  return n.toLocaleString("ja-JP");
+  return (n < 0 ? "-¥" : "¥") + Math.abs(n).toLocaleString("ja-JP");
 }
 
 // 入力された式を計算する。数字と + − だけ(例: 800 / 800+650 / 1000-300)。全角・カンマ・円記号・空白は許す。
@@ -948,6 +950,7 @@ function showMoneyDialog(cfg) {
   const hasSecond = !!cfg.label2;
   moneyDlgLabel2.hidden = !hasSecond;
   moneyDlgInput2.hidden = !hasSecond;
+  moneyDlgPreview2.hidden = !(hasSecond && cfg.numeric2);
   if (hasSecond) {
     moneyDlgLabel2.textContent = cfg.label2;
     moneyDlgInput2.value = cfg.value2 || "";
@@ -970,17 +973,20 @@ function closeMoneyDialog() {
   moneyDlgConfig = null;
 }
 
-// 足し算・引き算を入れているとき、答えを下に見せる(例: 800+650 → ＝ 1,450円)
+// 金額の欄の下に、¥とカンマを付けた形を見せる(足し算の答えもここに出る。例: 800+650 → ＝ ¥1,450)
+function showMoneyPreview(preview, input, isAmount) {
+  const n = isAmount ? evalMoneyExpr(input.value) : null;
+  preview.textContent = (n !== null && n >= 0) ? `＝ ${formatYen(n)}` : "";
+}
+
 function updateMoneyDlgPreview() {
-  moneyDlgPreview.textContent = "";
-  if (!moneyDlgConfig || !moneyDlgConfig.calc) return;
-  const text = moneyDlgInput1.value;
-  if (!/[+\-＋－−]/.test(text)) return;
-  const n = evalMoneyExpr(text);
-  if (n !== null && n >= 0) moneyDlgPreview.textContent = `＝ ${formatYen(n)}円`;
+  const cfg = moneyDlgConfig;
+  showMoneyPreview(moneyDlgPreview, moneyDlgInput1, cfg && cfg.numeric1);
+  showMoneyPreview(moneyDlgPreview2, moneyDlgInput2, cfg && cfg.numeric2);
 }
 
 moneyDlgInput1.addEventListener("input", updateMoneyDlgPreview);
+moneyDlgInput2.addEventListener("input", updateMoneyDlgPreview);
 [moneyDlgInput1, moneyDlgInput2].forEach(input => {
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { // 日本語の変換中のEnterは無視
