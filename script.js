@@ -458,8 +458,16 @@ deleteMemoSheetBtn.addEventListener("click", () => {
   renderMemoSheets();
 });
 
+/* ==========================================================================
+   HABIT: 月ごとの表。列=項目、行=日付(MONEYと同じ形)。マスをタップすると✓が付き、もう一度で消える
+   保存データの形は、表の形にする前と同じ(縦と横を入れ替えて見せているだけ):
+     habitListData = [{ id, name }]
+     habitLogData  = { "YYYY-MM-DD": { 項目id: true / false } }
+   表の見た目(固定の行と列・曜日の色)と、項目の追加・名前変更の小さな画面は、MONEYと共通
+   ========================================================================== */
 const HABIT_LIST_KEY = "habitListData";
 const HABIT_LOG_KEY = "habitLogData";
+const MAX_HABIT_NAME = 20; // 新しく付ける項目は20文字まで
 
 const openHabitBtn = document.getElementById("openHabit");
 const habitOverlay = document.getElementById("habitOverlay");
@@ -468,9 +476,11 @@ const closeHabitPanelBtn = document.getElementById("closeHabitPanel");
 const habitPrevMonthBtn = document.getElementById("habitPrevMonth");
 const habitNextMonthBtn = document.getElementById("habitNextMonth");
 const habitMonthLabel = document.getElementById("habitMonthLabel");
+const habitGridWrap = document.getElementById("habitGridWrap");
 const habitGrid = document.getElementById("habitGrid");
-const habitNameInput = document.getElementById("habitNameInput");
+const habitEmptyHint = document.getElementById("habitEmptyHint");
 const addHabitBtn = document.getElementById("addHabitBtn");
+const copyHabitBtn = document.getElementById("copyHabitBtn");
 const habitProgressWrap = document.getElementById("habitProgressWrap");
 const habitProgressFill = document.getElementById("habitProgressFill");
 const habitProgressText = document.getElementById("habitProgressText");
@@ -504,76 +514,78 @@ function loadHabitLog() {
 function saveHabitLog(log) {
   localStorage.setItem(HABIT_LOG_KEY, JSON.stringify(log));
 }
-function todayKey() {
-  const t = new Date();
-  return dateKey(t.getFullYear(), t.getMonth(), t.getDate());
+
+// 表示している月の、1日〜月末の日付
+function habitDayKeys() {
+  const daysInMonth = new Date(habitViewYear, habitViewMonth + 1, 0).getDate();
+  return Array.from({ length: daysInMonth }, (_, i) => dateKey(habitViewYear, habitViewMonth, i + 1));
 }
-function habitTotalCount(log, habitId) {
-  // これまでにチェックが付いた日の合計数を数える(連続でなくてもOK)
-  let count = 0;
-  for (const key in log) {
-    if (log[key] && log[key][habitId]) count++;
-  }
-  return count;
+// keys の日のうち、チェックが付いた日の数(連続でなくてもOK)
+function habitCountIn(log, keys, habitId) {
+  return keys.filter(key => log[key] && log[key][habitId]).length;
 }
 
-function escapeHtml(str) {
-  return str.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-
+// 表を描く。上の3行(項目・今月・全部)と左の日付は、スクロールしても固定される(CSSのsticky)
 function renderHabitPanel() {
   const list = loadHabitList();
   const log = loadHabitLog();
-  const today = todayKey();
-  const now = new Date();
-  const isCurrentMonth = habitViewYear === now.getFullYear() && habitViewMonth === now.getMonth();
+  const today = todayKeyString();
+  const dayKeys = habitDayKeys();
+  const hasItems = list.length > 0;
 
   habitMonthLabel.textContent = `${habitViewYear}年${habitViewMonth + 1}月`;
+  habitGridWrap.hidden = !hasItems;
+  habitEmptyHint.classList.toggle("hidden", hasItems);
+  habitProgressWrap.classList.toggle("hidden", !hasItems);
+  copyHabitBtn.disabled = !hasItems;
+  habitGrid.innerHTML = "";
+  if (!hasItems) return;
 
-  const daysInMonth = new Date(habitViewYear, habitViewMonth + 1, 0).getDate();
-  const dayKeys = [];
-  for (let d = 1; d <= daysInMonth; d++) dayKeys.push(dateKey(habitViewYear, habitViewMonth, d));
+  const thead = habitGrid.createTHead();
+  const nameRow = thead.insertRow();
+  mgCell(nameRow, "th", "日付", "mg-corner");
+  list.forEach(h => mgCell(nameRow, "th", h.name, "mg-cat", { habit: h.id }));
 
-  if (list.length === 0) {
-    habitGrid.innerHTML = "";
-    habitProgressWrap.classList.add("hidden");
-    return;
-  }
-  habitProgressWrap.classList.remove("hidden");
+  const monthRow = thead.insertRow();
+  mgCell(monthRow, "th", "今月", "mg-rowlabel");
+  list.forEach(h => mgCell(monthRow, "td", habitCountIn(log, dayKeys, h.id), "mg-calc"));
 
-  const headRow = `<tr><th class="habit-grid-name-head"></th>${
-    dayKeys.map(key => `<th class="habit-grid-day-head${key === today ? " is-today" : ""}">${Number(key.slice(-2))}</th>`).join("")
-  }</tr>`;
+  const totalRow = thead.insertRow();
+  mgCell(totalRow, "th", "全部", "mg-rowlabel");
+  list.forEach(h => mgCell(totalRow, "td", habitCountIn(log, Object.keys(log), h.id), "mg-calc"));
 
-  const bodyRows = list.map(h => {
-    const total = habitTotalCount(log, h.id);
-    const cells = dayKeys.map(key => {
+  const body = habitGrid.createTBody();
+  dayKeys.forEach((key, i) => {
+    const tr = addSheetDayRow(body, habitViewYear, habitViewMonth, i + 1, today);
+    list.forEach(h => {
       const done = !!(log[key] && log[key][h.id]);
-      return `<td><button type="button" class="habit-cell${done ? " done" : ""}${key === today ? " is-today" : ""}" data-habit-check="${h.id}" data-day-key="${key}" aria-label="${escapeHtml(h.name)} ${key}"></button></td>`;
-    }).join("");
-    return `<tr>
-      <th class="habit-grid-name-head">
-        <span class="habit-name">${escapeHtml(h.name)}</span>
-        ${total > 0 ? `<span class="habit-streak">✓ ${total}</span>` : ""}
-        <button type="button" class="habit-delete-btn" data-habit-delete="${h.id}" aria-label="削除">×</button>
-      </th>
-      ${cells}
-    </tr>`;
-  }).join("");
+      const td = mgCell(tr, "td", done ? "✓" : "", "mg-cell habit-check", { date: key, habit: h.id });
+      td.setAttribute("aria-label", `${h.name} ${key}${done ? " チェック済み" : ""}`);
+    });
+  });
 
-  habitGrid.innerHTML = `<thead>${headRow}</thead><tbody>${bodyRows}</tbody>`;
-
-  if (isCurrentMonth) {
-    const todayLog = log[today] || {};
-    const doneCount = list.filter(h => todayLog[h.id]).length;
-    const total = list.length;
-    const pct = total === 0 ? 0 : Math.round((doneCount / total) * 100);
-    habitProgressFill.style.width = `${pct}%`;
-    habitProgressText.textContent = `今日: ${doneCount} / ${total} 達成`;
+  if (dayKeys.includes(today)) {
+    const doneCount = list.filter(h => log[today] && log[today][h.id]).length;
+    habitProgressFill.style.width = `${Math.round((doneCount / list.length) * 100)}%`;
+    habitProgressText.textContent = `今日: ${doneCount} / ${list.length} 達成`;
   } else {
     habitProgressFill.style.width = "0%";
     habitProgressText.textContent = "";
   }
+}
+
+// チェックや項目を変えたあとの描き直し。見ていた位置はそのままにする
+function refreshHabitPanel() {
+  const wasEmpty = habitGridWrap.hidden;
+  const top = habitGridWrap.scrollTop;
+  const left = habitGridWrap.scrollLeft;
+  renderHabitPanel();
+  if (wasEmpty) {
+    scrollSheetToToday(habitGridWrap, habitGrid);
+    return;
+  }
+  habitGridWrap.scrollTop = top;
+  habitGridWrap.scrollLeft = left;
 }
 
 openHabitBtn.addEventListener("click", () => {
@@ -584,9 +596,11 @@ openHabitBtn.addEventListener("click", () => {
   habitOverlay.classList.remove("hidden");
   habitPanel.classList.remove("hidden");
   lockBackgroundScroll();
+  scrollSheetToToday(habitGridWrap, habitGrid); // 画面に出してから動かす
 });
 
 function closeHabitPanel() {
+  closeMoneyDialog();
   habitOverlay.classList.add("hidden");
   habitPanel.classList.add("hidden");
   unlockBackgroundScroll();
@@ -598,39 +612,100 @@ habitPrevMonthBtn.addEventListener("click", () => {
   habitViewMonth--;
   if (habitViewMonth < 0) { habitViewMonth = 11; habitViewYear--; }
   renderHabitPanel();
+  scrollSheetToToday(habitGridWrap, habitGrid);
 });
 habitNextMonthBtn.addEventListener("click", () => {
   habitViewMonth++;
   if (habitViewMonth > 11) { habitViewMonth = 0; habitViewYear++; }
   renderHabitPanel();
+  scrollSheetToToday(habitGridWrap, habitGrid);
 });
 
 habitGrid.addEventListener("click", (e) => {
-  const checkBtn = e.target.closest("[data-habit-check]");
-  if (checkBtn) {
-    const id = checkBtn.dataset.habitCheck;
-    const key = checkBtn.dataset.dayKey;
-    const log = loadHabitLog();
-    log[key] = log[key] || {};
-    log[key][id] = !log[key][id];
-    saveHabitLog(log);
-    if (log[key][id]) {
-      checkBtn.classList.add("pop");
-      setTimeout(() => checkBtn.classList.remove("pop"), 400);
-    }
-    renderHabitPanel();
+  const el = e.target.closest("[data-habit]");
+  if (!el) return;
+  const id = el.dataset.habit;
+  const date = el.dataset.date;
+  if (!date) { // 項目の名前をタップした
+    openHabitItemDialog(id);
     return;
   }
-  const delBtn = e.target.closest("[data-habit-delete]");
-  if (delBtn) {
-    const id = delBtn.dataset.habitDelete;
-    const list = loadHabitList();
-    const target = list.find(h => h.id === id);
-    const ok = confirm(`「${target ? target.name : "この習慣"}」を削除します。これまでの記録も含めて元に戻せませんが、よろしいですか?`);
-    if (!ok) return;
-    saveHabitList(list.filter(h => h.id !== id));
-    renderHabitPanel();
-  }
+  const log = loadHabitLog();
+  log[date] = log[date] || {};
+  log[date][id] = !log[date][id];
+  saveHabitLog(log);
+  refreshHabitPanel();
+});
+
+function habitNameError(name, ownId) {
+  if (!name) return "項目を入れてください(例: 早起き)";
+  if (name.length > MAX_HABIT_NAME) return `${MAX_HABIT_NAME}文字までにしてください`;
+  if (loadHabitList().some(h => h.id !== ownId && h.name === name)) return "同じ名前の項目がすでにあります";
+  return null;
+}
+
+// 項目の名前をタップ: 名前の変更と、項目の削除
+function openHabitItemDialog(id) {
+  const item = loadHabitList().find(h => h.id === id);
+  if (!item) return;
+  showMoneyDialog({
+    title: "項目の設定",
+    label1: "項目(例: 早起き)",
+    value1: item.name,
+    extraLabel: "この項目を削除",
+    extra: () => {
+      if (!confirm(`「${item.name}」を削除します。これまでの記録も含めて元に戻せませんが、よろしいですか?`)) return false;
+      saveHabitList(loadHabitList().filter(h => h.id !== id));
+      return true;
+    },
+    ok: (text) => {
+      const name = text.trim();
+      if (name === item.name) return null; // 変えていなければ、そのまま閉じる
+      const error = habitNameError(name, id);
+      if (error) return error;
+      const list = loadHabitList();
+      const target = list.find(h => h.id === id);
+      if (target) target.name = name;
+      saveHabitList(list);
+      return null;
+    },
+    render: refreshHabitPanel,
+  });
+}
+
+// 「＋ 項目を追加」
+addHabitBtn.addEventListener("click", () => {
+  showMoneyDialog({
+    title: "項目を追加",
+    label1: "項目(例: 早起き・運動・読書)",
+    value1: "",
+    ok: (text) => {
+      const name = text.trim();
+      const error = habitNameError(name, null);
+      if (error) return error;
+      const list = loadHabitList();
+      list.push({ id: makeId(), name });
+      saveHabitList(list);
+      return null;
+    },
+    render: refreshHabitPanel,
+  });
+});
+
+copyHabitBtn.addEventListener("click", () => {
+  const list = loadHabitList();
+  if (list.length === 0) return;
+  const log = loadHabitLog();
+  const dayKeys = habitDayKeys();
+  const clean = (s) => String(s).replace(/[\t\r\n]/g, " ");
+  const lines = [["日付", ...list.map(h => clean(h.name))].join("\t")];
+  lines.push(["今月", ...list.map(h => habitCountIn(log, dayKeys, h.id))].join("\t"));
+  lines.push(["全部", ...list.map(h => habitCountIn(log, Object.keys(log), h.id))].join("\t"));
+  dayKeys.forEach((key, i) => {
+    const weekday = WEEKDAY_NAMES[new Date(habitViewYear, habitViewMonth, i + 1).getDay()];
+    lines.push([`${habitViewMonth + 1}/${i + 1}(${weekday})`, ...list.map(h => (log[key] && log[key][h.id]) ? "✓" : "")].join("\t"));
+  });
+  copySheetText(lines.join("\n"), copyHabitBtn);
 });
 
 /* ==========================================================================
@@ -828,6 +903,29 @@ function mgCell(tr, tag, text, className, data) {
   return el;
 }
 
+// 表の「日付の行」を1つ作る(MONEYとHABITで共通)。日曜は赤・土曜は青・祝日は赤(月表示のカレンダーと同じ決まり)
+function addSheetDayRow(body, year, month, day, today) {
+  const date = dateKey(year, month, day);
+  const weekday = new Date(year, month, day).getDay();
+  const tr = body.insertRow();
+  tr.className = "mg-day"
+    + (weekday === 0 ? " sun" : weekday === 6 ? " sat" : "")
+    + (getAutoHolidayName(date) ? " national" : "")
+    + (date === today ? " today" : "");
+  tr.dataset.date = date;
+
+  const th = document.createElement("th");
+  th.className = "mg-date";
+  th.scope = "row";
+  th.textContent = day;
+  const wd = document.createElement("span");
+  wd.className = "wd";
+  wd.textContent = WEEKDAY_NAMES[weekday];
+  th.appendChild(wd);
+  tr.appendChild(th);
+  return tr;
+}
+
 // 表を描く。上の4行(項目名・予算・使った・残り)は、スクロールしても上に固定される(CSSのsticky)
 function renderMoneyPanel() {
   moneyMonthLabel.textContent = `${moneyViewYear}年${moneyViewMonth + 1}月`;
@@ -862,30 +960,14 @@ function renderMoneyPanel() {
   rows.forEach(r => mgCell(leftRow, "td", formatYen(r.left), "mg-calc" + (r.left < 0 ? " over" : "")));
   mgCell(leftRow, "td", formatYen(total.left), "mg-sum" + (total.left < 0 ? " over" : ""));
 
-  // 日付の行(1日〜月末)。日曜は赤・土曜は青・祝日は赤(月表示のカレンダーと同じ決まり)
+  // 日付の行(1日〜月末)
   const body = moneyGrid.createTBody();
   const monthKey = moneyMonthKey(moneyViewYear, moneyViewMonth);
   const daysInMonth = new Date(moneyViewYear, moneyViewMonth + 1, 0).getDate();
   const todayKey = todayKeyString();
   for (let day = 1; day <= daysInMonth; day++) {
     const date = `${monthKey}-${String(day).padStart(2, "0")}`;
-    const weekday = new Date(moneyViewYear, moneyViewMonth, day).getDay();
-    const tr = body.insertRow();
-    tr.className = "mg-day"
-      + (weekday === 0 ? " sun" : weekday === 6 ? " sat" : "")
-      + (getAutoHolidayName(date) ? " national" : "")
-      + (date === todayKey ? " today" : "");
-    tr.dataset.date = date;
-
-    const th = document.createElement("th");
-    th.className = "mg-date";
-    th.scope = "row";
-    th.textContent = day;
-    const wd = document.createElement("span");
-    wd.className = "wd";
-    wd.textContent = WEEKDAY_NAMES[weekday];
-    th.appendChild(wd);
-    tr.appendChild(th);
+    const tr = addSheetDayRow(body, moneyViewYear, moneyViewMonth, day, todayKey);
 
     const dayCells = m.cells[date] || {};
     rows.forEach(r => mgCell(tr, "td", dayCells[r.id] ? formatYen(dayCells[r.id]) : "", "mg-cell", { kind: "cell", date, cat: r.id }));
@@ -893,13 +975,16 @@ function renderMoneyPanel() {
   }
 }
 
-// 今日の行が、上に固定された4行の下に見える位置まで動かす(今日がその月になければ、先頭へ)
+// 今日の行が、上に固定された行の下に見える位置まで動かす(今日がその月になければ、先頭へ)
+function scrollSheetToToday(wrap, table) {
+  wrap.scrollTop = 0;
+  wrap.scrollLeft = 0;
+  const row = table.querySelector(".mg-day.today");
+  if (!row || !table.tHead) return;
+  wrap.scrollTop = Math.max(0, row.offsetTop - table.tHead.offsetHeight - 72);
+}
 function scrollMoneyGridToToday() {
-  moneyGridWrap.scrollTop = 0;
-  moneyGridWrap.scrollLeft = 0;
-  const row = moneyGrid.querySelector(".mg-day.today");
-  if (!row || !moneyGrid.tHead) return;
-  moneyGridWrap.scrollTop = Math.max(0, row.offsetTop - moneyGrid.tHead.offsetHeight - 72);
+  scrollSheetToToday(moneyGridWrap, moneyGrid);
 }
 
 openMoneyBtn.addEventListener("click", () => {
@@ -1017,14 +1102,16 @@ moneyDlgOk.addEventListener("click", () => {
     moneyDlgError.textContent = error;
     return;
   }
+  const render = moneyDlgConfig.render || renderMoneyPanel;
   closeMoneyDialog();
-  renderMoneyPanel();
+  render();
 });
 moneyDlgExtra.addEventListener("click", () => {
   if (!moneyDlgConfig || !moneyDlgConfig.extra) return;
   if (moneyDlgConfig.extra() === false) return; // 確認でキャンセルされた
+  const render = moneyDlgConfig.render || renderMoneyPanel;
   closeMoneyDialog();
-  renderMoneyPanel();
+  render();
 });
 moneyDlgCancel.addEventListener("click", closeMoneyDialog);
 moneyDlgOverlay.addEventListener("click", closeMoneyDialog);
@@ -1155,7 +1242,7 @@ moneyGrid.addEventListener("click", (e) => {
 });
 
 // 表全体を、表計算ソフトにそのまま貼り付けられる形(タブ区切り)でコピーする。金額はカンマなしの数字にする
-copyMoneyBtn.addEventListener("click", async () => {
+copyMoneyBtn.addEventListener("click", () => {
   const m = currentMoneyMonth();
   const { rows, total, dayTotals } = summarizeMoney(m);
   if (rows.length === 0) return;
@@ -1171,7 +1258,11 @@ copyMoneyBtn.addEventListener("click", async () => {
     const dayCells = m.cells[date] || {};
     lines.push([`${moneyViewMonth + 1}/${day}(${weekday})`, ...rows.map(r => dayCells[r.id] || ""), dayTotals[date] || ""].join("\t"));
   }
-  const text = lines.join("\n");
+  copySheetText(lines.join("\n"), copyMoneyBtn);
+});
+
+// 表をクリップボードに入れて、ボタンの文字で知らせる(MONEYとHABITで共通)
+async function copySheetText(text, button) {
   try {
     await navigator.clipboard.writeText(text);
   } catch (e) {
@@ -1184,22 +1275,9 @@ copyMoneyBtn.addEventListener("click", async () => {
     document.execCommand("copy");
     document.body.removeChild(ta);
   }
-  copyMoneyBtn.textContent = "コピーしました";
-  setTimeout(() => { copyMoneyBtn.textContent = "COPY"; }, 1200);
-});
-
-addHabitBtn.addEventListener("click", () => {
-  const name = habitNameInput.value.trim();
-  if (!name) return;
-  const list = loadHabitList();
-  list.push({ id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, name });
-  saveHabitList(list);
-  habitNameInput.value = "";
-  renderHabitPanel();
-});
-habitNameInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") addHabitBtn.click();
-});
+  button.textContent = "コピーしました";
+  setTimeout(() => { button.textContent = "COPY"; }, 1200);
+}
 
 
 const overlay = document.getElementById("overlay");

@@ -17,7 +17,7 @@
 <meta name="twitter:title" content="かんたんカレンダー">
 <meta name="twitter:description" content="余計な連携機能を削り、シンプルさだけを追求した無料のカレンダー">
 <meta name="twitter:image" content="https://jyanq-ken.github.io/calendar-app/og-image.png">
-<link rel="stylesheet" href="style.css?v=37">
+<link rel="stylesheet" href="style.css?v=38">
 </head>
 <body>
 
@@ -187,14 +187,16 @@
     <div class="habit-progress-bar"><div id="habitProgressFill" class="habit-progress-fill"></div></div>
     <p id="habitProgressText" class="habit-progress-text"></p>
   </div>
-  <p class="export-hint">マスをタップしてチェックします。過去の日も、忘れていたらあとからつけられます。早起き・運動のような習慣づけだけでなく、「植物に水をやる」「ゴミ出し」など毎日やる必要があることのチェックにも使えます。</p>
-  <div class="habit-grid-wrap">
-    <table id="habitGrid" class="habit-grid"></table>
-  </div>
+  <p class="export-hint money-hint">マスをタップすると✓が付き、もう一度で消えます。項目をタップすると、名前の変更・削除ができます。</p>
 
-  <div class="task-input-row">
-    <input type="text" autocomplete="off" id="habitNameInput" placeholder="新しい習慣を追加(例: 早起き・運動・読書)">
-    <button id="addHabitBtn">ADD</button>
+  <div id="habitGridWrap" class="money-grid-wrap">
+    <table id="habitGrid" class="money-grid habit-table"></table>
+  </div>
+  <p id="habitEmptyHint" class="money-empty hidden">まだ項目がありません。下の「＋ 項目を追加」から、早起き・運動などの項目を作ってください。ゴミ出しや水やりのチェックにも使えます。</p>
+
+  <div class="export-buttons money-toolbar">
+    <button id="addHabitBtn">＋ 項目を追加</button>
+    <button id="copyHabitBtn">COPY</button>
   </div>
 </div>
 
@@ -353,6 +355,6 @@
 </div>
 
 <script src="holidays.js?v=1"></script>
-<script src="script.js?v=44"></script>
+<script src="script.js?v=45"></script>
 </body>
 </html>

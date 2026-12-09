@@ -674,21 +674,24 @@ html[data-view="list"] .day-list {
 }
 
 /* ==========================================================================
-   MONEY(家計簿): 列=項目・行=日付の表(エクセルのような形)と、入力用の小さな画面
-   ・表の上の4行(項目名・予算・使った・残り)と、左端の日付の列は、スクロールしても固定される(position: sticky)。
+   MONEY(家計簿)とHABIT: 列=項目・行=日付の表(エクセルのような形)と、入力用の小さな画面
+   ・表の上の行(MONEY=項目名・予算・使った・残り / HABIT=項目名・今月・全部)と、左端の日付の列は、スクロールしても固定される(position: sticky)。
      固定する行の高さは36px。2行目以降のtopは「36px × 上の行の数」(36・72・108)なので、行の高さを変えるときは一緒に直すこと。
    ・色は変数(--national-color など)を使うので、BASIC配色の赤(予算オーバー・日曜・祝日)・青(土曜)がそのまま使われる。
    ========================================================================== */
-#moneyPanel:not(.hidden) {
+#moneyPanel:not(.hidden),
+#habitPanel:not(.hidden) {
   display: flex;
   flex-direction: column;
 }
 
-#moneyPanel > :not(.money-grid-wrap) {
+#moneyPanel > :not(.money-grid-wrap),
+#habitPanel > :not(.money-grid-wrap) {
   flex: 0 0 auto;
 }
 
-#moneyPanel [hidden] {
+#moneyPanel [hidden],
+#habitPanel [hidden] {
   display: none !important;
 }
 
@@ -710,6 +713,7 @@ html[data-view="list"] .day-list {
 }
 
 .money-grid {
+  touch-action: manipulation; /* 続けてタップしても、画面が拡大されないようにする */
   min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
@@ -741,10 +745,8 @@ html[data-view="list"] .day-list {
 .money-grid thead tr:nth-child(1) > * { top: 0; }
 .money-grid thead tr:nth-child(2) > * { top: 36px; }
 .money-grid thead tr:nth-child(3) > * { top: 72px; }
-.money-grid thead tr:nth-child(4) > * {
-  top: 108px;
-  border-bottom: 2px solid var(--border-medium);
-}
+.money-grid thead tr:nth-child(4) > * { top: 108px; }
+.money-grid thead tr:last-child > * { border-bottom: 2px solid var(--border-medium); }
 
 /* 左端の列(日付・「予算」などの見出し)。左にも固定する */
 .money-grid .mg-corner,
@@ -834,6 +836,17 @@ html[data-view="list"] .day-list {
 
 html.practical-mode .mg-day.today > * {
   background: #d2e3fc !important;
+}
+
+/* HABITの表: 数と✓はまん中にそろえる */
+.money-grid.habit-table td {
+  text-align: center;
+}
+
+.money-grid .habit-check {
+  color: var(--accent);
+  font-size: 1.3rem;
+  font-weight: 900;
 }
 
 .money-empty {
@@ -1710,7 +1723,7 @@ input[type="date"]:focus {
   opacity: 0.85;
 }
 
-/* 習慣化チェック */
+/* HABITの月の切り替え(MONEYでも使う)と、今日の達成の棒 */
 .habit-month-nav {
   display: flex;
   align-items: center;
@@ -1728,6 +1741,10 @@ input[type="date"]:focus {
 
 .habit-progress-wrap {
   margin-bottom: 8px;
+}
+
+.habit-progress-wrap.hidden {
+  display: none;
 }
 
 .habit-progress-bar {
@@ -1751,94 +1768,6 @@ input[type="date"]:focus {
   font-size: 0.9rem;
   color: var(--text-secondary);
   text-align: right;
-}
-
-.habit-grid-wrap {
-  overflow-x: auto;
-  margin-bottom: 14px;
-  -webkit-overflow-scrolling: touch;
-}
-
-.habit-grid {
-  border-collapse: collapse;
-  white-space: nowrap;
-}
-
-.habit-grid-name-head {
-  position: sticky;
-  left: 0;
-  background: var(--bg-card);
-  padding: 4px 8px;
-  text-align: left;
-  font-weight: normal;
-  border-bottom: 1px solid var(--border-list);
-  z-index: 1;
-}
-
-.habit-grid-day-head {
-  padding: 2px 3px;
-  font-size: 0.75rem;
-  font-weight: normal;
-  color: var(--text-faint);
-  border-bottom: 1px solid var(--border-list);
-}
-
-.habit-grid-day-head.is-today {
-  color: var(--accent);
-  font-weight: bold;
-}
-
-.habit-name {
-  font-size: 0.95rem;
-  vertical-align: middle;
-}
-
-.habit-streak {
-  margin-left: 4px;
-  font-size: 0.75rem;
-  color: var(--accent);
-  font-weight: 700;
-}
-
-.habit-delete-btn {
-  margin-left: 6px;
-  padding: 2px 6px;
-  background: none;
-  border: none;
-  color: var(--delete-color);
-  cursor: pointer;
-  font-size: 1rem;
-  vertical-align: middle;
-}
-
-.habit-cell {
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--border-input);
-  border-radius: 0;
-  background: var(--bg-input);
-  cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease;
-}
-
-.habit-cell.is-today {
-  border-color: var(--accent);
-  border-width: 2px;
-}
-
-.habit-cell.done {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.habit-cell.pop {
-  animation: habit-pop 0.2s ease;
-}
-
-@keyframes habit-pop {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.15); }
-  100% { transform: scale(1); }
 }
 
 /* タブの形のボタン(NOTEPADのシートのタブ・「＋」・チェック型の「行を追加」・一覧表示の前後の月ボタンで共通) */
